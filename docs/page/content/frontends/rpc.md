@@ -2,7 +2,7 @@
 title: RPC (other languages)
 section: Frontends & channels
 order: 225
-summary: harness rpc speaks JSON-RPC over stdio so an SDK in any language can drive agents, sessions and administration, with custom tools implemented in the client.
+summary: harness rpc speaks JSON-RPC over stdio so an SDK in any language can drive agents, sessions and administration, and can implement tools, settings, credentials, memory and skills itself.
 ---
 
 `harness rpc` speaks JSON-RPC 2.0 over stdin and stdout. It is how an SDK in another language (TypeScript, Python…) uses Harness without reimplementing it: the SDK starts the binary as a child process and drives it with the messages described in the [protocol reference](../reference/rpc-protocol.md).
@@ -12,6 +12,20 @@ $ harness rpc
 ```
 
 The command takes no flags. The agent is **not** built from flags or environment variables: the client describes it in the first message.
+
+## What the client can implement itself
+
+Besides driving the agent, the client can provide the pieces Harness would otherwise keep on disk. Each is chosen in `initialize` and, once it is `"client"`, the binary sends the client requests to answer:
+
+| You provide | Choose it with | The binary sends | Details |
+|---|---|---|---|
+| Tools | `tools` / `profiles` | `tool/call` | [Custom tools](#custom-tools) |
+| Settings | `settings: {"kind":"client"}` | `settings/get`, `set`, `delete`, `list`, `swap` | [Stores served by the client](#stores-served-by-the-client) |
+| Credentials | `credentials: {"kind":"client"}` | `credentials/get`, `set`, `delete`, `list`, `swap` | same |
+| Memory | `memory: {"kind":"client"}` | `memory/write`, `get`, `search`, `delete` | [Memory and resources](#memory-and-resources-served-by-the-client) |
+| Skills, `SYSTEM.md`, `AGENTS.md` | `resources: {"kind":"client"}` | `resources/load` | same |
+
+Sessions are the one piece you cannot provide yet. Do not confuse these with `admin/memory/*`, which is the client *managing* the memories of whatever store the agent has. Every request has a 30 second deadline and must be answered concurrently.
 
 ## The session of a client
 

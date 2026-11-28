@@ -7,7 +7,7 @@
 - **What:** Minimal AI agent harness — a CLI tool that connects LLMs to tools via a ReAct loop
 - **Language:** Go 1.24+
 - **Module:** `github.com/gurcuff91/harness`
-- **Binary:** Single binary, ~9MB — entry point in `cmd/harness/main.go` (module root free for an SDK facade)
+- **Binary:** Single binary, ~15MB — entry point in `cmd/harness/main.go` (module root free for an SDK facade)
 - **Version:** single source of truth in package `version` (`version.Version`), injected via ldflags from the `Makefile` (`VERSION=`); falls back to `"dev"` for a plain `go build`.
 - **Dependencies (direct):** `golang.org/x/term` (raw mode), `golang.org/x/sys` (macOS process start time for channel claims; was already indirect via x/term), `github.com/rivo/uniseg` (grapheme/width), `github.com/go-chi/chi/v5` (HTTP router), `modernc.org/sqlite` (pure-Go SQLite — `agent/memory`'s store AND `agent/store.FileStore`'s per-session `SearchMessages` FTS5 index), `golang.design/x/clipboard` (clipboard image paste in the TUI), `github.com/google/uuid` (IDs), `github.com/robfig/cron/v3` (schedule parsing), `github.com/alecthomas/kong` (CLI grammar/parsing — `internal/cli/kong.go`), `github.com/gorilla/websocket` (the Slack input channel's RTM connection). Keep the set minimal — no new deps without approval.
 

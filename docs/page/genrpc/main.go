@@ -107,7 +107,7 @@ func intro(v int) string {
 
 ## Conventions
 
-- **Direction.** The client sends requests; the binary answers. The binary also sends the `+"`event`"+` and `+"`tool/cancel`"+` notifications and the `+"`tool/call`"+` request to the client.
+- **Direction.** The client sends requests; the binary answers. The binary also sends the `+"`event`"+` and `+"`tool/cancel`"+` notifications and, when the client implements something itself, requests the client must answer: `+"`tool/call`"+` (custom tools), `+"`settings/*`"+` and `+"`credentials/*`"+` (stores with `+"`kind: \"client\"`"+`), `+"`memory/*`"+` and `+"`resources/load`"+`. Their methods are the `+"`credentials`"+`, `+"`memory`"+`, `+"`resources`"+` and `+"`settings`"+` sections below; `+"`admin/memory/*`"+` is a different thing, the client managing memories.
 - **Names.** `+"`initialize`"+`, then `+"`<domain>/<method>`"+`: `+"`agent/*`"+`, `+"`session/*`"+` and `+"`admin/<service>/*`"+`. Fields and compound names are `+"`snake_case`"+`, like the HTTP API.
 - **Start.** `+"`initialize`"+` must come first. Its `+"`protocol_version`"+` must match; otherwise the binary answers with a `+"`protocol_version`"+` error and exits.
 - **One client.** Closing stdin shuts the binary down: open sessions and the agent are closed.
