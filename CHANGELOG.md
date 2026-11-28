@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.140.0] - 2026-11-28
+
+### Added — one-line installers
+- **`install.sh`** (Linux and macOS, POSIX `sh`) and **`install.ps1`** (Windows PowerShell), served from the documentation site: `curl -fsSL https://gurcuff91.github.io/harness/install.sh | sh` and `irm https://gurcuff91.github.io/harness/install.ps1 | iex`. They pick the build for the machine (the static musl build on Alpine, arm64 for a terminal under Rosetta, x64 or ARM64 on Windows), verify it against the release's `SHA256SUMS.txt` (they refuse to install when it does not match, cannot be computed or lists no such asset), install without `sudo`/administrator and put the folder on the PATH (a shell profile on Unix, falling back to printing the line; the user PATH on Windows). Options: version, folder, no PATH edit; upgrades never duplicate the PATH line, and a running `harness.exe` is replaced by renaming it aside. Wrapped in a function called on the last line, so a cut download runs nothing.
+- A `Installers` workflow runs the real scripts against the latest release on Linux (x64, arm64), macOS (Apple Silicon, Intel), Alpine and Windows (x64, ARM64), including a tampered checksum and, on Windows, an upgrade over a running `harness.exe`.
+
 ## [0.139.0] - 2026-11-28
 
 ### Added

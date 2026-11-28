@@ -1,0 +1,121 @@
+name: Installers
+
+# Runs the real install scripts (docs/page/static/install.sh and install.ps1)
+# against the LATEST published release on each platform they claim to support.
+# The Windows PATH edit and replacing a running harness.exe can only be proven on
+# Windows, which is what this is for.
+on:
+  push:
+    paths:
+      - "docs/page/static/install.sh"
+      - "docs/page/static/install.ps1"
+      - ".github/workflows/install-test.yml"
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        if: startsWith(matrix.os, 'ubuntu-latest')
+        run: shellcheck -s sh docs/page/static/install.sh
+      - name: Install (piped, as a user would)
+        run: |
+          export HOME="$RUNNER_TEMP/home" SHELL=/bin/bash
+          mkdir -p "$HOME"
+          sh docs/page/static/install.sh
+          "$HOME/.local/bin/harness" --version
+      - name: Install again (an upgrade must not duplicate the PATH line)
+        run: |
+          export HOME="$RUNNER_TEMP/home" SHELL=/bin/bash
+          sh docs/page/static/install.sh
+          test "$(grep -c 'Added by the Harness installer' "$HOME/.bashrc" "$HOME/.bash_profile" 2>/dev/null | awk -F: '{s+=$2} END{print s}')" = 1
+      - name: A tampered checksum is refused
+        run: |
+          export HOME="$RUNNER_TEMP/h2"; mkdir -p "$HOME" "$RUNNER_TEMP/mirror"
+          v=$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/gurcuff91/harness/releases/latest); v=${v##*/}
+          cd "$RUNNER_TEMP/mirror"
+          gh release download "$v" -R gurcuff91/harness >/dev/null
+          sed -i.bak 's/^./0/' SHA256SUMS.txt
+          python3 -m http.server 8099 >/dev/null 2>&1 &
+          sleep 1
+          if HARNESS_VERSION="$v" HARNESS_DOWNLOAD_URL=http://127.0.0.1:8099 sh "$GITHUB_WORKSPACE/docs/page/static/install.sh"; then
+            echo "installed despite a bad checksum"; exit 1
+          fi
+          test ! -e "$HOME/.local/bin/harness"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  alpine:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install on Alpine (musl, busybox sh, wget only)
+        run: |
+          docker run --rm -v "$PWD/docs/page/static/install.sh:/i.sh" alpine:3 sh -c '
+            ! command -v curl >/dev/null || { echo "curl is present: not the case under test"; exit 1; }
+            sh /i.sh && /root/.local/bin/harness --version'
+
+  windows:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        shell: pwsh
+        run: ./docs/page/static/install.ps1
+      - name: PATH is on the user environment and harness runs from a NEW process
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\harness'
+          $user = [Environment]::GetEnvironmentVariable('Path','User')
+          if (($user -split ';') -notcontains $dir) { throw "PATH of the user lacks $dir" }
+          $env:Path = [Environment]::GetEnvironmentVariable('Path','User') + ';' + [Environment]::GetEnvironmentVariable('Path','Machine')
+          harness --version
+      - name: Upgrade while harness.exe is RUNNING
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\harness\harness.exe'
+          $p = Start-Process $exe -ArgumentList 'serve','127.0.0.1:18999' -PassThru -WindowStyle Hidden
+          Start-Sleep 3
+          if ($p.HasExited) { throw 'harness serve did not stay up' }
+          ./docs/page/static/install.ps1
+          & $exe --version
+          Stop-Process -Id $p.Id -Force
+      - name: A tampered checksum is refused
+        shell: pwsh
+        run: |
+          $v = (Invoke-WebRequest -UseBasicParsing https://github.com/gurcuff91/harness/releases/latest -MaximumRedirection 0 -SkipHttpErrorCheck).Headers.Location
+          $v = ($v -replace '.*/','')
+          $m = Join-Path $env:RUNNER_TEMP 'mirror'; New-Item -ItemType Directory -Force $m | Out-Null
+          gh release download $v -R gurcuff91/harness -D $m
+          $sums = Join-Path $m 'SHA256SUMS.txt'
+          (Get-Content $sums) -replace '^.','0' | Set-Content $sums
+          $srv = Start-Process python -ArgumentList '-m','http.server','8099','--directory',$m -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'lad2'
+          $env:HARNESS_DOWNLOAD_URL = 'http://127.0.0.1:8099'
+          $env:HARNESS_VERSION = $v
+          $failed = $false
+          try { ./docs/page/static/install.ps1 } catch { $failed = $true; Write-Host "refused: $($_.Exception.Message)" }
+          Stop-Process -Id $srv.Id -Force
+          if (-not $failed) { throw 'installed despite a bad checksum' }
+        env:
+          GH_TOKEN: ${{ github.token }}

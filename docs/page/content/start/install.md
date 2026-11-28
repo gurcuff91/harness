@@ -7,6 +7,33 @@ summary: Install Harness from a release binary or from source.
 
 Harness is a single static binary. Pick whichever route is easiest.
 
+## One-line install
+
+The script picks the build for your machine, checks it against the release's `SHA256SUMS.txt`, installs `harness` without `sudo` and puts its folder on your `PATH`.
+
+```bash
+# Linux and macOS
+$ curl -fsSL https://gurcuff91.github.io/harness/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+> irm https://gurcuff91.github.io/harness/install.ps1 | iex
+```
+
+What it does and how to change it:
+
+| | Linux / macOS | Windows |
+|---|---|---|
+| Installs to | `~/.local/bin` | `%LOCALAPPDATA%\Programs\harness` |
+| `PATH` | adds a line to your shell profile (zsh, bash, fish or `~/.profile`); if it cannot, it prints the line | adds the folder to your user `PATH` |
+| Picks | `darwin`/`linux`, `amd64`/`arm64`; the static build on Alpine (musl); `arm64` for a terminal under Rosetta | `amd64` or `arm64` |
+| Another version | `... \| sh -s -- --version v0.139.0` | download the script, then `.\install.ps1 -Version v0.139.0` |
+| Another folder | `--dir <path>` or `HARNESS_INSTALL_DIR` | `-Dir <path>` or `HARNESS_INSTALL_DIR` |
+| Leave `PATH` alone | `--no-modify-path` or `HARNESS_NO_MODIFY_PATH=1` | `-NoModifyPath` or `HARNESS_NO_MODIFY_PATH=1` |
+
+It refuses to install when the checksum does not match, when it cannot compute one, or when the asset is not listed. Run it again to upgrade; it never duplicates the `PATH` line. The checksum comes from the same release as the binary, so it protects against a corrupt or partial download, not against a compromised release. If you would rather read it first, download `install.sh` or `install.ps1` from the same address and run it yourself.
+
 ## From a release
 
 Every release publishes binaries for seven targets on the [releases page](https://github.com/gurcuff91/harness/releases), with a `SHA256SUMS.txt` to verify them:

@@ -12,7 +12,9 @@ If you're not the model, you're the harness.
 ## Quick start
 
 ```bash
-go install github.com/gurcuff91/harness/cmd/harness@latest
+# Install: Linux / macOS (Windows: `irm https://gurcuff91.github.io/harness/install.ps1 | iex`)
+curl -fsSL https://gurcuff91.github.io/harness/install.sh | sh
+# or, with Go:  go install github.com/gurcuff91/harness/cmd/harness@latest
 
 harness connect claude-oauth     # or: anthropic, openai, ollama-cloud, … (a local Ollama is detected)
 harness                          # interactive terminal UI, in your project directory
