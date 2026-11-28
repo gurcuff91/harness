@@ -113,14 +113,19 @@ jobs:
           LDFLAGS="-s -w -X github.com/gurcuff91/harness/internal/version.Version=$TAG"
           mkdir -p dist
           build() {
-            local goos=$1 goarch=$2 suffix=$3 cgo=$4
-            CGO_ENABLED=$cgo GOOS=$goos GOARCH=$goarch go build -ldflags "$LDFLAGS" -o "dist/harness-$goos-$goarch$suffix" ./cmd/harness
+            local goos=$1 name=$2 suffix=$3 cgo=$4
+            local goarch=${name%-musl}   # "amd64-musl" is GOARCH amd64, named apart
+            CGO_ENABLED=$cgo GOOS=$goos GOARCH=$goarch go build -ldflags "$LDFLAGS" -o "dist/harness-$goos-$name$suffix" ./cmd/harness
           }
           build darwin  amd64 ""     0
           build darwin  arm64 ""     0
           build linux   amd64 ""     1
           build linux   arm64 ""     0
+          # Static (no cgo): runs on musl (Alpine) too, where the glibc-linked
+          # linux/amd64 above cannot start. Same code, minus the X11 clipboard.
+          build linux   amd64-musl "" 0
           build windows amd64 ".exe" 0
+          build windows arm64 ".exe" 0
 
       - name: Package archives
         env:
@@ -146,7 +151,9 @@ jobs:
           package_unix darwin arm64
           package_unix linux amd64
           package_unix linux arm64
+          package_unix linux amd64-musl
           package_windows windows amd64
+          package_windows windows arm64
           ls -lh .
 
       - name: Generate checksums

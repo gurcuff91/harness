@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.139.0] - 2026-11-28
+
+### Added
+- Two more release assets, seven in all: **`linux-amd64-musl`** and **`windows-arm64`**. The existing `linux-amd64` is linked against glibc (it is built with cgo for the X11 clipboard) and **does not start on Alpine**: measured, `ld-linux-x86-64.so.2` not found. The musl build is static (`CGO_ENABLED=0`), runs on Alpine and on glibc systems, and lacks only the TUI's clipboard image paste (it reports "clipboard not available", as on a headless machine). `linux-arm64` was already static and runs on Alpine.
+
 ## [0.138.2] - 2026-11-27
 
 ### Changed

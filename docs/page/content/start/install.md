@@ -9,15 +9,19 @@ Harness is a single static binary. Pick whichever route is easiest.
 
 ## From a release
 
-Every release publishes binaries for five targets on the [releases page](https://github.com/gurcuff91/harness/releases), with a `SHA256SUMS.txt` to verify them:
+Every release publishes binaries for seven targets on the [releases page](https://github.com/gurcuff91/harness/releases), with a `SHA256SUMS.txt` to verify them:
 
 | Platform | Asset |
 |---|---|
 | macOS (Apple Silicon) | `harness-<version>-darwin-arm64.tar.gz` |
 | macOS (Intel) | `harness-<version>-darwin-amd64.tar.gz` |
-| Linux (x86-64) | `harness-<version>-linux-amd64.tar.gz` |
+| Linux (x86-64, glibc) | `harness-<version>-linux-amd64.tar.gz` |
+| Linux (x86-64, musl: Alpine) | `harness-<version>-linux-amd64-musl.tar.gz` |
 | Linux (ARM64) | `harness-<version>-linux-arm64.tar.gz` |
 | Windows (x86-64) | `harness-<version>-windows-amd64.zip` |
+| Windows (ARM64) | `harness-<version>-windows-arm64.zip` |
+
+The musl build is static and also runs on glibc systems, but it has no image paste from the clipboard in the TUI (the glibc build has it, through X11). On Alpine, the glibc build does not start.
 
 ```bash
 # example: macOS on Apple Silicon
