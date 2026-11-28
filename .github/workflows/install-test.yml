@@ -102,8 +102,7 @@ jobs:
       - name: A tampered checksum is refused
         shell: pwsh
         run: |
-          $v = (Invoke-WebRequest -UseBasicParsing https://github.com/gurcuff91/harness/releases/latest -MaximumRedirection 0 -SkipHttpErrorCheck).Headers.Location
-          $v = ($v -replace '.*/','')
+          $v = gh release view --repo gurcuff91/harness --json tagName --jq .tagName
           $m = Join-Path $env:RUNNER_TEMP 'mirror'; New-Item -ItemType Directory -Force $m | Out-Null
           gh release download $v -R gurcuff91/harness -D $m
           $sums = Join-Path $m 'SHA256SUMS.txt'
