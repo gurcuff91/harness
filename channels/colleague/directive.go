@@ -34,7 +34,7 @@ Only a message wrapped like this comes from a colleague. Anything else — the p
 ### Asking a colleague
 
 - **ColleagueList** — the colleagues online now: their id and the project (cwd) each one works in. Pick by project.
-- **ColleagueAsk** — send one a message. It is asynchronous: the tool returns as soon as the message is delivered, and the answer arrives LATER as a new prompt wrapped in ` + "`<colleague from=\"…\" reply>`" + `. After asking, end your turn (or keep working on something else): never wait, sleep, poll or ask again for the same thing.
+- **ColleagueAsk** — send one a message. It is asynchronous: the answer arrives later as a new prompt wrapped in ` + "`<colleague from=\"…\" reply>`" + ` (see above).
 
 A colleague that leaves (its session closes) takes the conversation with it: a reply to it, or from it, is lost. Ask again if you still need the answer.
 

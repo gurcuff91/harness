@@ -59,7 +59,7 @@ func (c *Channel) askTool(self string) atools.Tool {
 	return atools.Tool{
 		Def: types.ToolDef{
 			Name:        "ColleagueAsk",
-			Description: "Send a message to a colleague (an id from ColleagueList). Asynchronous: the tool returns as soon as the message is delivered, and the colleague's answer arrives LATER, as a new prompt wrapped in <colleague from=\"…\" reply>. After asking, end your turn (or keep working on something else): never wait, sleep, poll or ask again for the same thing. The colleague answers with its own model, tools and project context. Attach local images with `images`.",
+			Description: "Send a message to a colleague (an id from ColleagueList). It returns as soon as the message is delivered; the colleague answers with its own model, tools and project context, and its answer arrives later as a new prompt (see \"Colleagues\" in your instructions). After asking, end your turn or keep working on something else: never wait, sleep, poll or ask again for the same thing. Attach local images with `images`.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{` +
 				`"colleague":{"type":"string","description":"The colleague's id (from ColleagueList)"},` +
 				`"prompt":{"type":"string","description":"Your message"},` +
@@ -96,7 +96,7 @@ func (c *Channel) askTool(self string) atools.Tool {
 			if err != nil {
 				return "", fmt.Errorf("colleague %s: %w", to, err)
 			}
-			return fmt.Sprintf("Delivered to %s. Its reply will arrive later as a new prompt wrapped in <colleague from=%q reply>: end your turn now (or keep working on something else) — do not wait, poll or ask again.", to, to), nil
+			return fmt.Sprintf("Delivered to %s.", to), nil
 		},
 	}
 }

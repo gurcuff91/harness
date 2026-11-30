@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.140.1] - 2026-11-28
+
+### Changed
+- `ColleagueAsk` follows the same split as `Subagent`. Its **result** is only `Delivered to <colleague>.` (it used to repeat, on every call, how the reply arrives and not to poll). Its **description** says what it does, points to "Colleagues" in the instructions, and keeps the one rule, `never wait, sleep, poll or ask again for the same thing`. The `## Colleagues` section only says the answer arrives later as a `<colleague … reply>` prompt and no longer repeats the rule. Checked live with two real instances: on claude-haiku-5-5 and MiniMax-M2.7 the asking agent made one `ColleagueAsk`, ended its turn without polling and reported the answer when it arrived.
+
 ## [0.140.0] - 2026-11-28
 
 ### Added — one-line installers

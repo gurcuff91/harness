@@ -195,7 +195,7 @@ func TestAFrameOverTheLimitIsRefused(t *testing.T) {
 func TestDirectiveAndTools(t *testing.T) {
 	c := New()
 	d := c.Directive([]string{"scorpion-hero"})
-	for _, want := range []string{"## Colleagues", "group of agents", "`scorpion-hero`", `<colleague from="raiden-god">`, `<colleague from="raiden-god" reply>`, "never wait, sleep, poll", "Do not send the answer yourself"} {
+	for _, want := range []string{"## Colleagues", "group of agents", "`scorpion-hero`", `<colleague from="raiden-god">`, `<colleague from="raiden-god" reply>`, "Do not send the answer yourself"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("directive lacks %q", want)
 		}
@@ -203,9 +203,24 @@ func TestDirectiveAndTools(t *testing.T) {
 	if strings.Contains(strings.ToLower(d), "harness") {
 		t.Error("the directive names the implementation")
 	}
+	// Same split as Subagent: the "do not wait or poll" rule lives in the tool's
+	// description, said once; the section only says how the answer arrives.
+	for _, rule := range []string{"never wait", "poll", "sleep"} {
+		if strings.Contains(strings.ToLower(d), rule) {
+			t.Errorf("the section repeats %q (the rule belongs to the tool description)", rule)
+		}
+	}
 	var names []string
 	for _, tl := range c.Tools([]string{"scorpion-hero"}) {
 		names = append(names, tl.Def.Name)
+		if tl.Def.Name == "ColleagueAsk" {
+			if !strings.Contains(tl.Def.Description, "never wait, sleep, poll or ask again") || !strings.Contains(tl.Def.Description, `"Colleagues" in your instructions`) {
+				t.Errorf("ColleagueAsk description lost the rule or the pointer: %q", tl.Def.Description)
+			}
+			if strings.Contains(tl.Def.Description, "<colleague") {
+				t.Error("the description repeats the reply tag (the section says it)")
+			}
+		}
 		var v map[string]any
 		if json.Unmarshal(tl.Def.InputSchema, &v) != nil {
 			t.Errorf("%s: invalid schema", tl.Def.Name)
@@ -255,5 +270,30 @@ func TestReplyDisplayCountsLines(t *testing.T) {
 func TestAskDisplayIsAskNotReply(t *testing.T) {
 	if got := messageDisplay("x", "ask", "a\nb\nc"); got != "colleague:x ask (3 lines)" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// The tool's result is just the delivery: how the answer arrives and not to
+// poll are said once, in the section and the description.
+func TestColleagueAskResultIsOnlyTheDelivery(t *testing.T) {
+	dir := shortDir(t)
+	a, b := New(WithRunDir(dir)), New(WithRunDir(dir))
+	var r inboxRec
+	stop, err := b.Listen(context.Background(), "raiden-god", r.deliver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	for _, tl := range a.Tools([]string{"scorpion-hero"}) {
+		if tl.Def.Name != "ColleagueAsk" {
+			continue
+		}
+		out, err := tl.Execute(context.Background(), json.RawMessage(`{"colleague":"raiden-god","prompt":"hi"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != "Delivered to raiden-god." {
+			t.Errorf("result = %q", out)
+		}
 	}
 }
