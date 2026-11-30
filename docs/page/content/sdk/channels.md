@@ -68,7 +68,7 @@ Rules of binding:
 |---|---|---|---|
 | Slack | `slack.New(workspaceURL, xoxc, xoxd, opts...)` | channel id, channel name (with or without `#`), user id (opens the DM) or DM id | Credentials are explicit. `slack.LoadCredentials` reads the saved login; `SaveCredentials`, `DeleteCredentials` and `VerifyAndSave` manage it. |
 | Telegram | `telegram.New(token, opts...)` | comma-separated trusted usernames (`ana,gus`) | The conversation is the bot; the ref is who may talk to it. `telegram.ResolveToken(explicit)` reads a flag value, then `TELEGRAM_BOT_TOKEN`, then the saved token. |
-| Colleague | `colleague.New(opts...)` | `"*"` for a fresh random id, or an explicit id | Registering it is enough: it is an `agent.AutoChannel`, so every session the agent opens becomes a colleague. |
+| Colleague | `colleague.New(opts...)` | `"*"` for a fresh random id, or an explicit id | Registering it is not enough: by default (**manual**) a session becomes a colleague only when it asks, with `SessionWithChannels(types.InputChannel{Type: "colleague", Ref: "*"})` (a fresh name) or a concrete id (a stable name, `ErrChannelTaken` if a live session has it). `colleague.New(colleague.WithAutoJoin())` joins **every** session the agent opens, with no request. |
 
 Every channel constructor accepts `WithLogger(logx.Logger)` (default: silent). `colleague.WithRunDir(dir)` sets where its sockets live.
 
@@ -119,7 +119,7 @@ type Inbound struct {
 
 Optional interfaces:
 
-- `agent.AutoChannel` (`AutoRef() string`): the channel joins **every** session the agent opens (new, resumed, forked), bound with that ref. This is how the colleague channel works.
+- `agent.AutoChannel` (`AutoRef() string`): a channel that CAN join every session the agent opens (new, resumed, forked). Implementing it is the capability; `AutoRef` is the switch: a ref means every session is bound with it, `""` means auto-joining is off and the channel waits to be asked, like Slack and Telegram. The colleague channel implements it and returns `"*"` only with `WithAutoJoin()`. A channel whose conversations are 1:1 with something fixed (a Slack channel, a bot) must not implement it: the second session would fail to open.
 - `agent.SenderOrigins` (`OwnsOrigin(id, origin string) bool`): for a channel whose turns carry the sender in their origin, so a turn that was not delivered in this run (a schedule fired after a restart) is still routed to the right conversation.
 
 A channel can read a read-only view of its session from the `Listen` context with `agent.SessionViewOf(ctx)` (`Info`, `Context`, `Quota`). It has no way to change the session.

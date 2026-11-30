@@ -1,7 +1,9 @@
 package rpc
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 
 	"github.com/gurcuff91/harness/types"
 )
@@ -36,6 +38,34 @@ type ProfileConfig struct {
 	Tools      []ToolDecl `json:"tools,omitempty"`
 }
 
+// ChannelConfig registers one input channel. Type is "slack", "telegram" or
+// "colleagues". Options is specific to the type and optional: colleagues takes
+// auto_join (bool: every session the agent opens joins as a colleague with a
+// fresh name; default false — a session joins by asking for it, with
+// SessionWithChannels/channels on session/new). An option the type does not
+// have is an error, never ignored.
+type ChannelConfig struct {
+	Type    string         `json:"type"`
+	Options map[string]any `json:"options,omitempty"`
+}
+
+// UnmarshalJSON refuses the old shape (a bare string) with a message that says
+// what to send instead, and rejects unknown fields like every other params.
+func (c *ChannelConfig) UnmarshalJSON(b []byte) error {
+	if t := bytes.TrimSpace(b); len(t) > 0 && t[0] == '"' {
+		return fmt.Errorf(`a channel is an object {"type": "slack"|"telegram"|"colleagues", "options": {…}}, not the string %s`, t)
+	}
+	type plain ChannelConfig
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	var p plain
+	if err := dec.Decode(&p); err != nil {
+		return err
+	}
+	*c = ChannelConfig(p)
+	return nil
+}
+
 // KindConfig picks one implementation of a pluggable piece by `kind`.
 // Path is the location the kind needs (store: the base directory; memory: the
 // database file) and is an error for a kind that has none.
@@ -67,9 +97,10 @@ type Config struct {
 	EnableScheduler bool                       `json:"enable_scheduler,omitempty"`
 	EnableWebSearch bool                       `json:"enable_web_search,omitempty"`
 	Terminal        string                     `json:"terminal,omitempty"`
-	// Channels are the input channels to register, by name: "slack",
-	// "telegram", "colleagues". One whose credentials are missing is an error.
-	Channels []string `json:"channels,omitempty"`
+	// Channels are the input channels to register: {"type": "slack" |
+	// "telegram" | "colleagues", "options": {…}}. One whose credentials are
+	// missing is an error; so is an option its type does not have.
+	Channels []ChannelConfig `json:"channels,omitempty"`
 	// Store: kind "file" (path = base directory, default
 	// ~/.harness/agent/sessions) or "ephemeral" (in memory).
 	Store *KindConfig `json:"store,omitempty"`

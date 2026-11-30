@@ -229,35 +229,79 @@ func validThinking(l string) bool {
 	return false
 }
 
-// buildChannels registers the channels asked for by name, with the credentials
-// the CLI reads (a Slack login, a Telegram token): a name whose credentials
-// are missing is an `invalid` error naming it.
-func buildChannels(names []string) ([]agent.Channel, []string, error) {
+// channelOptions reads the options of one channel: only the names in allowed
+// (with their JSON type checked) are accepted; anything else is an `invalid`
+// error naming the channel and the option, never ignored (a typo would
+// otherwise turn a feature off without a word).
+func channelOptions(c ChannelConfig, allowed map[string]string) (map[string]any, error) {
+	for k, v := range c.Options {
+		kind, ok := allowed[k]
+		if !ok {
+			names := make([]string, 0, len(allowed))
+			for n := range allowed {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			have := "it has no options"
+			if len(names) > 0 {
+				have = "its options: " + strings.Join(names, ", ")
+			}
+			return nil, invalidParams("config.channels: %s has no option %q (%s)", c.Type, k, have)
+		}
+		if kind == "bool" {
+			if _, isBool := v.(bool); !isBool {
+				return nil, invalidParams("config.channels: %s option %q must be true or false, not %v", c.Type, k, v)
+			}
+		}
+	}
+	return c.Options, nil
+}
+
+// buildChannels registers the channels asked for, with the credentials the CLI
+// reads (a Slack login, a Telegram token): one whose credentials are missing is
+// an `invalid` error naming it. The same type twice is an error too (two
+// entries with different options would be ambiguous).
+func buildChannels(cfgs []ChannelConfig) ([]agent.Channel, []string, error) {
 	var out []agent.Channel
 	var got []string
 	seen := map[string]bool{}
-	for _, n := range names {
+	for _, c := range cfgs {
+		n := c.Type
 		if seen[n] {
-			continue
+			return nil, nil, invalidParams("config.channels: %q appears twice", n)
 		}
 		seen[n] = true
 		switch n {
 		case "colleagues":
-			out = append(out, colleaguech.New())
+			opts, err := channelOptions(c, map[string]string{"auto_join": "bool"})
+			if err != nil {
+				return nil, nil, err
+			}
+			var copts []colleaguech.Option
+			if auto, _ := opts["auto_join"].(bool); auto {
+				copts = append(copts, colleaguech.WithAutoJoin())
+			}
+			out = append(out, colleaguech.New(copts...))
 		case "slack":
+			if _, err := channelOptions(c, nil); err != nil {
+				return nil, nil, err
+			}
 			creds, err := slackch.LoadCredentials()
 			if err != nil || creds == nil || creds.Workspace == "" || creds.XoxC == "" {
 				return nil, nil, errInvalid("config.channels: slack is not available: no Slack login (run harness slack login)")
 			}
 			out = append(out, slackch.New(creds.Workspace, creds.XoxC, creds.XoxD))
 		case "telegram":
+			if _, err := channelOptions(c, nil); err != nil {
+				return nil, nil, err
+			}
 			token := telegramch.ResolveToken("")
 			if token == "" {
 				return nil, nil, errInvalid("config.channels: telegram is not available: no bot token (set %s or run harness telegram token)", telegramch.TokenEnv)
 			}
 			out = append(out, telegramch.New(token))
 		default:
-			return nil, nil, invalidParams("config.channels: unknown channel %q (allowed: slack, telegram, colleagues)", n)
+			return nil, nil, invalidParams("config.channels: unknown channel type %q (allowed: slack, telegram, colleagues)", n)
 		}
 		got = append(got, n)
 	}

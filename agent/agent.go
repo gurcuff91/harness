@@ -1627,12 +1627,15 @@ func sessionChannelInfos(chs []ChannelInfo) []tools.SessionChannelInfo {
 }
 
 // withSessionChannels is the channels a session opens with: every registered
-// AutoChannel (it joins each session by itself) first, then the caller's.
+// AutoChannel whose AutoRef is not "" (it joins each session by itself) first,
+// then the caller's.
 func (a *Agent) withSessionChannels(reqs []types.InputChannel) []types.InputChannel {
 	var auto []types.InputChannel
 	for _, ch := range a.opts.Channels {
 		if ac, ok := ch.(AutoChannel); ok && ac != nil {
-			auto = append(auto, types.InputChannel{Type: ch.Type(), Ref: ac.AutoRef()})
+			if ref := ac.AutoRef(); ref != "" {
+				auto = append(auto, types.InputChannel{Type: ch.Type(), Ref: ref})
+			}
 		}
 	}
 	if len(auto) == 0 {

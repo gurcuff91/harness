@@ -642,6 +642,21 @@
       ],
       "type": "object"
     },
+    "ChannelConfig": {
+      "properties": {
+        "options": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
     "ChannelInfo": {
       "properties": {
         "id": {
@@ -676,7 +691,7 @@
       "properties": {
         "channels": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/ChannelConfig"
           },
           "type": "array"
         },

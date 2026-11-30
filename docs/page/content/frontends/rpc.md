@@ -55,7 +55,7 @@ Everything the binary writes to stdout is a protocol message. Diagnostics go to 
 | `tools` | Custom tools the **client** implements (below). |
 | `profiles` | Named bundles of `directives` and `tools`, enabled per session. See [Profiles](../sdk/profiles.md). |
 | `enable_scheduler`, `enable_web_search`, `terminal` | As the Go options. |
-| `channels` | Input channels to register, by name: `slack`, `telegram`, `colleagues`. |
+| `channels` | Input channels to register, each `{"type": "slack" \| "telegram" \| "colleagues", "options": {…}}` (`options` is optional and specific to the type). See [Channels](#channels). |
 | `store` | Where sessions live: `{"kind":"file","path":"…"}` (default, `~/.harness/agent/sessions`) or `{"kind":"ephemeral"}` (in memory, never on disk). |
 | `memory` | `{"kind":"sqlite","path":"…"}` or `{"kind":"client"}` ([served by the client](#memory-and-resources-served-by-the-client); no `path`). **Default: no memory**, so it is on only if you ask; omit the field to leave it off. |
 | `settings` | Where the settings live: `{"kind":"file"}` (default, `~/.harness/settings.json`; a `path` picks another file), `{"kind":"ephemeral"}` or `{"kind":"client"}` ([served by the client](#stores-served-by-the-client)). |
@@ -63,6 +63,24 @@ Everything the binary writes to stdout is a protocol message. Diagnostics go to 
 | `resources` | `{"kind":"file"}` makes each session read its directory's `SYSTEM.md`, `AGENTS.md` and skills; `{"kind":"client"}` has [the client serve them](#memory-and-resources-served-by-the-client). Neither takes a `path`. **Default: nothing is read**, so a directory chosen by an end user cannot influence the agent unless you ask. |
 
 A `kind` a field does not accept is an error naming the field and the kinds it accepts; `path` is only accepted by `file` (and `sqlite` for `memory`). The `store` kind `memory` was renamed `ephemeral`, and `memory: {"kind":"none"}` no longer exists: omit the field. Providing your own session store from the client is not supported yet.
+
+## Channels
+
+```json
+"channels": [
+  {"type": "slack"},
+  {"type": "colleagues", "options": {"auto_join": true}}
+]
+```
+
+Registering a channel does not bind any session to it: a session joins by asking, with `channels: [{"type":"colleague","ref":"*"}]` on `session/new`, `resume` or `fork` (never persisted: whoever opens the session passes them each time). `ref` is `"*"` for a fresh random name, or a concrete name to keep one stable; if a live session already has it the call fails with `conflict`.
+
+| Type | Options |
+|---|---|
+| `slack`, `telegram` | none |
+| `colleagues` | `auto_join` (`true`/`false`, default `false`): `true` makes **every** session the agent opens a colleague with a fresh name, with no request. |
+
+An option its type does not have, a value of the wrong type, an unknown type, the same type twice, or a bare string instead of an object (the old shape) is an `invalid params` error naming the channel and the option: a typo never silently turns a feature off.
 
 ## Stores served by the client
 

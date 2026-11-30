@@ -46,6 +46,16 @@ type Option func(*Channel)
 // ~/.harness/run). It is created with mode 0700.
 func WithRunDir(dir string) Option { return func(c *Channel) { c.runDir = dir } }
 
+// WithAutoJoin turns auto-joining on (passing the option is the switch; omit it
+// for the default, off): EVERY session the agent opens (new, resumed
+// or forked) becomes a colleague with a fresh random name, with no request
+// needed. It is OFF by default: the channel is then only registered, and a
+// session becomes a colleague by asking for it — SessionWithChannels with
+// types.InputChannel{Type: "colleague", Ref: "*"} (a fresh name), or Ref set to a
+// concrete id to keep a name stable. A session that did not ask has no colleague
+// socket, tools or prompt section.
+func WithAutoJoin() Option { return func(c *Channel) { c.autoJoin = true } }
+
 // WithLogger sets what receives the channel's log lines (default: silent).
 func WithLogger(l logx.Logger) Option {
 	return func(c *Channel) {
@@ -57,8 +67,9 @@ func WithLogger(l logx.Logger) Option {
 
 // Channel implements agent.Channel for colleagues on this machine.
 type Channel struct {
-	runDir string
-	logger logx.Logger
+	runDir   string
+	logger   logx.Logger
+	autoJoin bool
 
 	mu    sync.Mutex
 	bound map[string]*inbox // id → its listener and reply pump
@@ -66,9 +77,14 @@ type Channel struct {
 
 var _ agent.AutoChannel = (*Channel)(nil)
 
-// AutoRef implements agent.AutoChannel: registering the colleague channel makes
-// every session the agent opens a colleague, each with a fresh random id.
-func (c *Channel) AutoRef() string { return autoID }
+// AutoRef implements agent.AutoChannel: with WithAutoJoin() every session the
+// agent opens is a colleague, each with a fresh random id; otherwise "" (manual).
+func (c *Channel) AutoRef() string {
+	if c.autoJoin {
+		return autoID
+	}
+	return ""
+}
 
 // New builds a colleague channel. Building it opens nothing: a socket is
 // opened when a session binds an id.

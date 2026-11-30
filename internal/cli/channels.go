@@ -112,7 +112,8 @@ func colleagueChannels(x extras, withLogger bool) []agent.Channel {
 	if !x.colleagues {
 		return nil
 	}
-	var opts []colleaguech.Option
+	// --with-colleagues IS the switch for the CLI: every session joins.
+	opts := []colleaguech.Option{colleaguech.WithAutoJoin()}
 	if withLogger {
 		opts = append(opts, colleaguech.WithLogger(logx.NewHarnessLogger()))
 	}

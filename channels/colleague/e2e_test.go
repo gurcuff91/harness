@@ -147,7 +147,7 @@ func TestTwoColleaguesTalk(t *testing.T) {
 	}
 	t.Cleanup(func() { admin.UnregisterProvider("scripted") })
 
-	ch := New(WithRunDir(shortDir(t)))
+	ch := New(WithRunDir(shortDir(t)), WithAutoJoin())
 	a := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{ch}})
 	defer a.Close()
 	open := func() (*agent.Session, *eventLog) {
@@ -241,7 +241,7 @@ func TestAReplyToAColleagueThatLeftIsLost(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.UnregisterProvider("scripted2") })
-	ch := New(WithRunDir(shortDir(t)))
+	ch := New(WithRunDir(shortDir(t)), WithAutoJoin())
 	a := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{ch}})
 	defer a.Close()
 	raiden, err := a.NewSession(t.TempDir(), "scripted2/m")
@@ -287,7 +287,7 @@ func TestTheReplyIsTheFinalText(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.UnregisterProvider("scripted3") })
-	ch := New(WithRunDir(shortDir(t)))
+	ch := New(WithRunDir(shortDir(t)), WithAutoJoin())
 	a := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{ch}})
 	defer a.Close()
 	raiden, err := a.NewSession(t.TempDir(), "scripted3/m")
@@ -361,7 +361,7 @@ func TestColleagueListShowsTheSessionName(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.UnregisterProvider("scripted") })
-	ch := New(WithRunDir(shortDir(t)))
+	ch := New(WithRunDir(shortDir(t)), WithAutoJoin())
 	a := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{ch}})
 	defer a.Close()
 	s1, err := a.NewSession(t.TempDir(), "scripted/m")
@@ -443,7 +443,7 @@ func TestColleagueListPingsOtherProcessesForTheName(t *testing.T) {
 	}
 	t.Cleanup(func() { admin.UnregisterProvider("scripted") })
 	run := shortDir(t)
-	chA, chB := New(WithRunDir(run)), New(WithRunDir(run))
+	chA, chB := New(WithRunDir(run), WithAutoJoin()), New(WithRunDir(run), WithAutoJoin())
 	a := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{chA}})
 	defer a.Close()
 	b := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{chB}})
@@ -548,7 +548,7 @@ func TestAScheduleAColleagueAskedForAnswersThatColleague(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { admin.UnregisterProvider("scripted") })
-	ch := New(WithRunDir(shortDir(t)))
+	ch := New(WithRunDir(shortDir(t)), WithAutoJoin())
 	a := agent.New(agent.AgentOptions{Store: store.NewInMemoryStore(), Channels: []agent.Channel{ch}, EnableScheduler: true})
 	defer a.Close()
 	open := func() (*agent.Session, *eventLog) {

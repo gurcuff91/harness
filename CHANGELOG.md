@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.141.0] - 2026-11-30
+
+### Changed — BREAKING: the colleague channel is opt-in per session
+- **`colleague.New()` no longer joins every session.** The channel is only REGISTERED; a session becomes a colleague when it asks: `SessionWithChannels(types.InputChannel{Type: "colleague", Ref: "*"})` (a fresh name) or a concrete id (a stable name; `ErrChannelTaken` if a live session has it), in Go and over HTTP/RPC (`channels` on create, resume and fork). A session that did not ask has no `channels` entry, socket, live claim, `ColleagueList`/`ColleagueAsk` tools or `## Colleagues` section, and a resume without the option un-joins it (channels are never persisted). **To keep the old behavior pass `colleague.New(colleague.WithAutoJoin())`**: every session joins, as before. The CLI (`--with-colleagues`, TUI and `serve`) does exactly that, so it is unchanged. An embedder that registered `colleague.New()` and relied on every session being a colleague must add `WithAutoJoin()`.
+- `agent.AutoChannel`'s contract: implementing it is the capability, `AutoRef()` is the switch, and `""` means auto-joining is off. Slack and Telegram do not implement it (their conversations are 1:1 with something fixed).
+- **BREAKING, RPC:** `config.channels` is now `[{"type": "slack"|"telegram"|"colleagues", "options": {…}}]` instead of a list of names. `colleagues` takes `auto_join` (bool, default false). A bare string (the old shape), an unknown option or type, a value of the wrong type or the same type twice is an `invalid params` error naming the channel and the option. `["colleagues"]` used to make every session a colleague; it now registers the channel only (send `{"type":"colleagues","options":{"auto_join":true}}` for the old effect).
+
 ## [0.140.1] - 2026-11-28
 
 ### Changed

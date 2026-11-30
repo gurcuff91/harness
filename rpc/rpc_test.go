@@ -170,7 +170,7 @@ func TestConfigInvalidKindsNameFieldAndAllowed(t *testing.T) {
 		"resources": {Config{Resources: &ResourcesConfig{Kind: "web"}}, []string{"config.resources.kind", "file"}},
 		"path":      {Config{Store: &KindConfig{Kind: "ephemeral", Path: "/x"}}, []string{"config.store.path"}},
 		"thinking":  {Config{ThinkingLevel: "ultra"}, []string{"thinking_level"}},
-		"channel":   {Config{Channels: []string{"irc"}}, []string{"irc"}},
+		"channel":   {Config{Channels: []ChannelConfig{{Type: "irc"}}}, []string{"irc", "allowed"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := start(t)
@@ -190,13 +190,13 @@ func TestConfigChannelWithoutCredentialsIsInvalid(t *testing.T) {
 	t.Setenv("TELEGRAM_BOT_TOKEN", "")
 	c := start(t) // fresh HOME: no Slack login, no Telegram token
 	for _, ch := range []string{"slack", "telegram"} {
-		je := c.fail("initialize", InitializeParams{ProtocolVersion: 1, Config: Config{Channels: []string{ch}}}, CodeInvalid, "invalid")
+		je := c.fail("initialize", InitializeParams{ProtocolVersion: 1, Config: Config{Channels: []ChannelConfig{{Type: ch}}}}, CodeInvalid, "invalid")
 		if !contains(je.Message, ch) {
 			t.Errorf("message %q does not name %s", je.Message, ch)
 		}
 	}
 	// colleagues needs no credentials
-	res := c.initialize(Config{Store: &KindConfig{Kind: "ephemeral"}, Channels: []string{"colleagues"}})
+	res := c.initialize(Config{Store: &KindConfig{Kind: "ephemeral"}, Channels: []ChannelConfig{{Type: "colleagues"}}})
 	if len(res.Capabilities.Channels) != 1 || res.Capabilities.Channels[0] != "colleagues" {
 		t.Fatalf("channels = %v", res.Capabilities.Channels)
 	}
@@ -784,5 +784,72 @@ func TestAwaitReadyWaitsWhileInitializing(t *testing.T) {
 	}
 	if (&Server{state: stateNew}).awaitReady(context.Background()) {
 		t.Fatal("a never-initialized connection must not be ready")
+	}
+}
+
+// ── the channels contract: {type, options} ──────────────────────────────
+
+func TestChannelsContractRejectsWhatItCannotHonor(t *testing.T) {
+	t.Setenv("TELEGRAM_BOT_TOKEN", "")
+	for name, tc := range map[string]struct {
+		raw  string
+		want []string
+	}{
+		"old string shape":      {`["colleagues"]`, []string{"object", `"colleagues"`}},
+		"unknown option":        {`[{"type":"colleagues","options":{"autojoin":true}}]`, []string{"colleagues", "autojoin", "auto_join"}},
+		"option of another one": {`[{"type":"slack","options":{"auto_join":true}}]`, []string{"slack", "auto_join", "no options"}},
+		"option of telegram":    {`[{"type":"telegram","options":{"auto_join":true}}]`, []string{"telegram", "auto_join"}},
+		"auto_join not a bool":  {`[{"type":"colleagues","options":{"auto_join":"*"}}]`, []string{"auto_join", "true or false"}},
+		"same type twice":       {`[{"type":"colleagues"},{"type":"colleagues","options":{"auto_join":true}}]`, []string{"colleagues", "twice"}},
+		"unknown type":          {`[{"type":"irc"}]`, []string{"irc", "slack, telegram, colleagues"}},
+		"unknown field":         {`[{"type":"colleagues","auto_join":true}]`, []string{"auto_join"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := start(t)
+			params := json.RawMessage(`{"protocol_version":1,"config":{"channels":` + tc.raw + `}}`)
+			je := c.fail("initialize", params, jsonrpc.CodeInvalidParams, "")
+			for _, w := range tc.want {
+				if !contains(je.Message, w) {
+					t.Errorf("message %q lacks %q", je.Message, w)
+				}
+			}
+			c.initialize(memStoreConfig()) // a failed initialize can be retried
+		})
+	}
+}
+
+func TestChannelsContractAcceptsOptionsAndReportsTheRegisteredTypes(t *testing.T) {
+	c := start(t)
+	res := c.initialize(Config{Store: &KindConfig{Kind: "ephemeral"}, Channels: []ChannelConfig{
+		{Type: "colleagues", Options: map[string]any{"auto_join": true}},
+	}})
+	if len(res.Capabilities.Channels) != 1 || res.Capabilities.Channels[0] != "colleagues" {
+		t.Fatalf("channels = %v", res.Capabilities.Channels)
+	}
+}
+
+func TestBuildChannelsColleaguesAutoJoinFollowsTheOption(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opts map[string]any
+		want string
+	}{
+		"absent":   {nil, ""},
+		"false":    {map[string]any{"auto_join": false}, ""},
+		"true":     {map[string]any{"auto_join": true}, "*"},
+		"no value": {map[string]any{}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			chs, _, err := buildChannels([]ChannelConfig{{Type: "colleagues", Options: tc.opts}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ac, ok := chs[0].(agent.AutoChannel)
+			if !ok {
+				t.Fatal("the colleague channel is not an AutoChannel")
+			}
+			if got := ac.AutoRef(); got != tc.want {
+				t.Errorf("AutoRef = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

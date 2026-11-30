@@ -73,11 +73,15 @@ type ChannelInfo struct {
 	Name string `json:"name"`
 }
 
-// AutoChannel is a Channel that joins EVERY session its agent opens — new,
+// AutoChannel is a Channel that CAN join every session its agent opens — new,
 // resumed or forked, whichever frontend opens it — instead of waiting to be
-// asked: registering it is the switch (the colleague channel: each session
-// becomes a colleague with a name of its own). AutoRef is the reference each
-// session is bound with; the channel resolves it (e.g. to a fresh id).
+// asked (the colleague channel: each session becomes a colleague with a name of
+// its own). Implementing it is the capability; AutoRef is the switch: it returns
+// the reference each session is bound with (the channel resolves it, e.g. to a
+// fresh id), or "" when auto-joining is OFF — then the channel is only registered
+// and a session joins it by asking (SessionWithChannels), like Slack and Telegram.
+// A channel whose conversations are 1:1 with something fixed (a Slack channel, a
+// bot) must not implement it: a second session would fail to open.
 type AutoChannel interface {
 	Channel
 	AutoRef() string
