@@ -62,14 +62,25 @@ func Subagent(executor SubagentExecutor) Tool {
 			Name:        ToolSubagent,
 			Description: `Launch an autonomous sub-agent for a self-contained task. It returns immediately with the sub-agent's name and runs in the background, in parallel with others (at most 10 at once): its answer arrives later as a new prompt (see "Sub-agents" in your instructions). PREFER over doing it yourself when: exploring or reading large codebases (keeps your context clean), fetching several URLs, analyzing many files, or refactoring an isolated module. DO NOT use it when tasks depend on each other's output. After launching, end your turn or keep working on something else: never wait, sleep, poll or launch it again. It has full tool access unless readonly is set. If the task is large or multi-step, raise max_iterations: the default budget fits typical tasks and WILL cut a large one short.`,
 			InputSchema: json.RawMessage(`{
-				"type": "object",
-				"properties": {
-					"prompt": {"type": "string", "description": "The complete task or question for the sub-agent."},
-					"max_iterations": {"type": "integer", "description": "Override the sub-agent's ReAct iteration budget (default: 50, range 1-200 if set). ONLY set this when the delegated task is genuinely large or multi-step — extensive codebase exploration, many files/URLs to process, a long multi-phase investigation — that the default 50 would likely cut short. Leave unset for a typical, focused delegated task."},
-					"readonly": {"type": "boolean", "description": "If true, the sub-agent cannot use Write or Edit — only read/explore/investigate. Use for research, code review, or analysis tasks that should never modify files. This is an extra safety layer on top of your own prompt instructions, not a full sandbox: the sub-agent still has Bash, which can modify files too. Default false."}
-				},
-				"required": ["prompt"]
-			}`),
+	"type": "object",
+	"properties": {
+		"prompt": {
+			"type": "string",
+			"description": "The complete task or question"
+		},
+		"max_iterations": {
+			"type": "integer",
+			"description": "Iteration budget (default 50, range 1-200). Raise it only for a large task: wide codebase exploration, many files or URLs, a long investigation."
+		},
+		"readonly": {
+			"type": "boolean",
+			"description": "No Write or Edit: for research, review or analysis. Not a sandbox: it still has Bash. Default false."
+		}
+	},
+	"required": [
+		"prompt"
+	]
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			var raw map[string]json.RawMessage

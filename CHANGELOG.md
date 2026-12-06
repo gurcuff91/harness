@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.141.3] - 2026-12-06
+
+### Changed — the built-in tools cost a third less on every request
+Third part of the prompt audit. The 14 built-in tool definitions go with EVERY request and were **14 517 bytes** on the wire; they are **9 500** (−35 %), about 1 250 fewer tokens per request at 4 characters per token (an estimate: not measured in tokens). No tool, parameter or behavior changed: only the text.
+- Each fact is now said ONCE. What explains a parameter lives in that parameter; a tool's description keeps what fits in none: when to use it, when not to, and how the result comes back. `Fetch` repeated every parameter in a seven-paragraph description (2 738 → 1 088 characters of text); `Bash`, `Edit`, `Read`, `MemoSearch`, `MemoWrite`, `MemoDelete`, `Schedule`, `ScheduleList`, `SessionInfo` and `Subagent`'s parameters follow the same rule. `Subagent`'s own description is untouched (it is the one measured in v0.135–0.137). `Write`, `WebSearch` and `ScheduleDelete` were already short.
+- The `## Session Tools` section of the system prompt is gone: it only pointed at `SessionInfo`, which describes itself.
+- Tools that come from MCP servers, skills and a project's `AGENTS.md` are the user's and are not touched.
+
+**Measured, so clarity was not traded for size.** Twelve tasks that exercise the trimmed parts, judged by their EFFECT (a file's exact content, what a test server received, what a store holds), never by what the model said; 4 runs per cell, before and after, on claude-haiku-5-5 and MiniMax-M2.7:
+
+| | haiku before | after | MiniMax before | after |
+|---|---|---|---|---|
+| 10 tasks (multi-edit, background process, slow command with a timeout, POST JSON with a header, binary download, redirect without following, condensing a long page, global memory, memory search, reading a line range) | 40/40 | 40/40 | 40/40 | 40/40 |
+| edit one of two identical lines (8 runs, rerun) | 8/8 | 8/8 | 5/8 | 6/8 |
+| create a weekday-9am schedule (8 runs, rerun) | 8/8 | 8/8 | 8/8 | 8/8 |
+
+The two last rows were rerun with 8 runs because the first pass moved by one in each (4/4 → 3/4 on haiku, 3/4 → 2/4 on MiniMax) and both turned out to be MY tasks being ambiguous, not the tools: one asked for `errors.New` while forbidding the import it needs, the other said "set that up" and the model went to do the work. MiniMax's misses on the edit task, before and after alike, are it adding a declaration nobody asked for, not a wrong use of `Edit`. Limits: small samples, two models, one task per behavior.
+
 ## [0.141.2] - 2026-12-06
 
 ### Fixed — a schedule no longer gains the person's authority by being scheduled (security, prompt-level)

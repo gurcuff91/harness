@@ -80,8 +80,11 @@ func SessionInfo(provider SessionInfoProvider) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        ToolSessionInfo,
-			Description: "Return a snapshot of THIS session's own identity, configuration, environment, and accumulated usage: id, working directory, name, active model, thinking level, harness version, connected MCP servers, owned schedules, the operating system and architecture, the terminal it runs in (when it runs in one, with its address when the terminal has one), the external conversations it listens to (e.g. Slack channels), and token/cache/cost/context-window usage so far.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Description: "This session's own snapshot: id, name, working directory, model, thinking level, harness version, OS and architecture, terminal, MCP servers, schedules, the conversations it listens to, and token, cost and context usage.",
+			InputSchema: json.RawMessage(`{
+	"type": "object",
+	"properties": {}
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			snap := provider()

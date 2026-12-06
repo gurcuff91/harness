@@ -80,42 +80,80 @@ type FetchSummarizer func(ctx context.Context, prompt, content string) (string, 
 func Fetch(summarize FetchSummarizer) Tool {
 	return Tool{
 		Def: types.ToolDef{
-			Name: "Fetch",
-			Description: "Fetch a URL over HTTP for APIs, web pages, and downloads. Prefer this over running curl/wget through Bash — it handles headers, JSON, forms, file uploads, redirects, gzip, and binary downloads correctly, and reports status/errors cleanly. Supports GET, HEAD, POST, PUT, PATCH, DELETE.\n\n" +
-				"Body: send a request body one of four ways (choose ONE) — 'body' for a raw string; 'json' for an object (serialized and sent as application/json); 'form' for key/values (sent as application/x-www-form-urlencoded); 'files' to upload files as multipart/form-data. 'files' may be combined with 'form' to include text fields alongside the uploads.\n\n" +
-				"Headers: pass 'headers' as an object; the Content-Type for json/form/files is set automatically.\n\n" +
-				"Behavior: 'timeout' sets the request timeout in seconds (default 30). Redirects are followed by default; set 'follow_redirects' to false to inspect a 3xx response (e.g. read its Location header) without following it.\n\n" +
-				"Download: set 'download_to' to save the raw response bytes to a local path (binary-safe — images, PDFs, ZIPs); parent dirs are created. Without it, the response is returned as text.\n\n" +
-				"Response: the result shows the status line, response headers, and body. 4xx/5xx statuses are reported as errors. Text output is truncated to the first 2000 lines or 50KB; when truncated, the full status+headers+body is saved to a temp file whose path is shown.\n\n" +
-				"Condensing: set 'prompt' to condense a successful text response through an LLM according to that instruction (e.g. \"extract the pricing table\", \"summarize the key points\") instead of getting the raw status+headers+body back — costs one extra model call, so only use it for large or noisy pages where you genuinely want a distilled answer rather than the full content. Ignored when 'download_to' is set (binary responses aren't summarized).",
+			Name:        "Fetch",
+			Description: "Fetch a URL over HTTP: APIs, web pages, downloads. Prefer it over curl/wget in Bash. Methods: GET, HEAD, POST, PUT, PATCH, DELETE.\n\nSend a body ONE way: body, json, form or files (files may be combined with form). Content-Type is set for json, form and files.\n\nThe result is the status line, headers and body; 4xx/5xx are errors. Text is truncated to the first 2000 lines or 50KB, and the full response is then saved to a temp file whose path is shown.",
 			InputSchema: json.RawMessage(`{
+	"type": "object",
+	"properties": {
+		"url": {
+			"type": "string",
+			"description": "URL to fetch"
+		},
+		"method": {
+			"type": "string",
+			"description": "HTTP method (default GET)"
+		},
+		"headers": {
+			"type": "object",
+			"description": "HTTP headers"
+		},
+		"body": {
+			"type": "string",
+			"description": "Raw string body"
+		},
+		"json": {
+			"type": "object",
+			"description": "Object sent as a JSON body"
+		},
+		"form": {
+			"type": "object",
+			"description": "Key/values, sent urlencoded, or as multipart fields with files",
+			"additionalProperties": {
+				"type": "string"
+			}
+		},
+		"files": {
+			"type": "array",
+			"description": "Files to upload as multipart/form-data",
+			"items": {
 				"type": "object",
 				"properties": {
-					"url": {"type": "string", "description": "URL to fetch"},
-					"method": {"type": "string", "description": "HTTP method (default: GET)"},
-					"headers": {"type": "object", "description": "Optional HTTP headers"},
-					"body": {"type": "string", "description": "Raw string request body. Mutually exclusive with json/form/files."},
-					"json": {"type": "object", "description": "Object sent as a JSON body (sets Content-Type: application/json). Mutually exclusive with body/form/files."},
-					"form": {"type": "object", "description": "Key/value pairs sent as application/x-www-form-urlencoded, or as multipart fields when 'files' is also given.", "additionalProperties": {"type": "string"}},
-					"files": {
-						"type": "array",
-						"description": "Files to upload as multipart/form-data. May be combined with 'form' for text fields.",
-						"items": {
-							"type": "object",
-							"properties": {
-								"field": {"type": "string", "description": "Form field name"},
-								"path": {"type": "string", "description": "Local path of the file to upload"}
-							},
-							"required": ["field", "path"]
-						}
+					"field": {
+						"type": "string",
+						"description": "Form field name"
 					},
-					"timeout": {"type": "integer", "description": "Request timeout in seconds (default: 30)."},
-					"follow_redirects": {"type": "boolean", "description": "Follow HTTP redirects (default: true). Set false to inspect a 3xx response without following it."},
-					"download_to": {"type": "string", "description": "Save the raw response bytes to this local path (binary-safe). Creates parent dirs. Without it, the response is returned as text."},
-					"prompt": {"type": "string", "description": "Condense a successful text response through an LLM according to this instruction instead of returning it raw. Costs one extra model call. Ignored when 'download_to' is set."}
+					"path": {
+						"type": "string",
+						"description": "Local file path"
+					}
 				},
-				"required": ["url"]
-			}`),
+				"required": [
+					"field",
+					"path"
+				]
+			}
+		},
+		"timeout": {
+			"type": "integer",
+			"description": "Seconds (default 30)"
+		},
+		"follow_redirects": {
+			"type": "boolean",
+			"description": "Default true; false returns the 3xx response itself (e.g. to read its Location)"
+		},
+		"download_to": {
+			"type": "string",
+			"description": "Save the raw response bytes to this local path (binary-safe; parent dirs created) instead of returning text"
+		},
+		"prompt": {
+			"type": "string",
+			"description": "Return an LLM's answer to this instruction about the response (e.g. \"extract the pricing table\") instead of the raw response. Costs one extra model call: only for large or noisy pages. Ignored with download_to."
+		}
+	},
+	"required": [
+		"url"
+	]
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			var args fetchInput

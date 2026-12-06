@@ -29,16 +29,27 @@ func Bash(cwd string) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        "Bash",
-			Description: "Execute a shell command for builds, git, grep/find, installs, and system tasks. Do NOT use it to read, write, or edit files — use the Read, Write, and Edit tools instead. For HTTP requests, use the Fetch tool instead of curl/wget.\n\nTimeout: 30s by default; pass a larger 'timeout' (seconds) for slow commands.\n\nBackground: set 'background' true to run a long-lived process detached from the call. It returns immediately with the PID and a temp log path — stop it with `kill <pid>`, and read the log to check progress. A background process has no timeout, so don't pass 'timeout' alongside 'background' — it's ignored.\n\nOutput is truncated to the last 2000 lines or 50KB; when truncated, the full output is saved to a temp file whose path is shown.",
+			Description: "Run a shell command: builds, git, grep/find, installs, system tasks. Do NOT use it to read, write or edit files (use Read, Write, Edit) or for HTTP requests (use Fetch).\n\nOutput is truncated to the last 2000 lines or 50KB; the full output is then saved to a temp file whose path is shown.",
 			InputSchema: json.RawMessage(`{
-				"type": "object",
-				"properties": {
-					"command": {"type": "string", "description": "The bash command to execute"},
-					"timeout": {"type": "integer", "description": "Timeout in seconds (default: 30). Increase for long-running commands. Ignored when background is true — a background process has no timeout, so do NOT pass timeout together with background."},
-					"background": {"type": "boolean", "description": "If true, run detached in the background: returns immediately with the PID and a temp log path; no timeout applies. Default false."}
-				},
-				"required": ["command"]
-			}`),
+	"type": "object",
+	"properties": {
+		"command": {
+			"type": "string",
+			"description": "The command"
+		},
+		"timeout": {
+			"type": "integer",
+			"description": "Seconds (default 30); raise it for slow commands. Ignored with background."
+		},
+		"background": {
+			"type": "boolean",
+			"description": "Run a long-lived process detached: returns at once with the PID and a log path (read the log for progress, stop it with kill <pid>). No timeout applies."
+		}
+	},
+	"required": [
+		"command"
+	]
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			var args bashInput

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gurcuff91/harness/agent/memory"
 	"github.com/gurcuff91/harness/agent/resources"
 	"regexp"
 	"strings"
@@ -736,4 +737,56 @@ func TestSchedulingSectionExplainsTheWrapperAndItsAuthority(t *testing.T) {
 	if sp, _ := off.buildSystemPrompt("/w", &resources.Resources{}); strings.Contains(sp, "## Scheduling") {
 		t.Error("an agent without the scheduler must not pay for the section")
 	}
+}
+
+// SessionInfo's own description says what it returns: a section of the system
+// prompt that only pointed at it cost every request and was removed (v0.141.3).
+func TestNoSessionToolsSectionInTheSystemPrompt(t *testing.T) {
+	a := New(AgentOptions{Store: store.NewInMemoryStore(), ResourceLoader: resources.Nil()})
+	defer a.Close()
+	sp, _ := a.buildSystemPrompt("/w", &resources.Resources{})
+	if strings.Contains(sp, "## Session Tools") {
+		t.Error("the Session Tools section is back in the system prompt")
+	}
+	var sess *Session
+	reg, _ := a.buildSessionTools("sid", "/w", &sess, &resources.Resources{})
+	found := false
+	for _, d := range reg.Definitions() {
+		if d.Name == "SessionInfo" {
+			found = true
+			if !strings.Contains(d.Description, "This session's own snapshot") {
+				t.Errorf("SessionInfo must describe itself: %q", d.Description)
+			}
+		}
+	}
+	if !found {
+		t.Error("SessionInfo is no longer registered")
+	}
+}
+
+// The built-in tools go with EVERY request. Their definitions were 14 517 bytes
+// on the wire and are about 9 500 after v0.141.3; this ceiling makes growing
+// them a decision someone takes, not something that happens.
+func TestBuiltinToolDefinitionsStayUnderTheirBudget(t *testing.T) {
+	mem, err := memory.OpenSQLite(t.TempDir() + "/m.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(AgentOptions{Store: store.NewInMemoryStore(), Memory: mem, ResourceLoader: resources.Nil(), EnableScheduler: true, EnableWebSearch: true})
+	defer a.Close()
+	var sess *Session
+	reg, _ := a.buildSessionTools("sid", "/w", &sess, &resources.Resources{})
+	total := 0
+	for _, d := range reg.Definitions() {
+		b, _ := json.Marshal(d)
+		total += len(b)
+	}
+	if n := len(reg.Definitions()); n != 14 {
+		t.Fatalf("%d built-in tools, the budget below is for 14: revisit it", n)
+	}
+	const budget = 10500
+	if total > budget {
+		t.Errorf("the built-in tool definitions are %d bytes, over the %d budget (they were 14 517 before v0.141.3)", total, budget)
+	}
+	t.Logf("built-in tool definitions: %d bytes", total)
 }

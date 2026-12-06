@@ -102,16 +102,27 @@ func ReadFile(cwd string) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        "Read",
-			Description: "Read the contents of a file. Supports text files and images (jpg, png, gif, webp) — images are sent as attachments. For text files, use offset and limit to read specific line ranges. Always prefer this over bash cat/head/tail for reading file content.",
+			Description: "Read a file: text, or an image (jpg, png, gif, webp), which is attached. Use offset and limit for a range of lines. Prefer it over cat/head/tail in Bash.",
 			InputSchema: json.RawMessage(`{
-				"type": "object",
-				"properties": {
-					"path":   {"type": "string",  "description": "Path to the file to read"},
-					"offset": {"type": "integer", "description": "Line offset to start reading from (0-based)"},
-					"limit":  {"type": "integer", "description": "Maximum number of lines to read"}
-				},
-				"required": ["path"]
-			}`),
+	"type": "object",
+	"properties": {
+		"path": {
+			"type": "string",
+			"description": "File to read"
+		},
+		"offset": {
+			"type": "integer",
+			"description": "First line (0-based)"
+		},
+		"limit": {
+			"type": "integer",
+			"description": "Maximum lines"
+		}
+	},
+	"required": [
+		"path"
+	]
+}`),
 		},
 		ExecuteRich: func(ctx context.Context, input json.RawMessage) (string, []types.ImageData, error) {
 			var args readFileInput

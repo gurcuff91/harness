@@ -43,8 +43,29 @@ func Schedule(store ScheduleStore, owner string, origin func() string) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        ToolSchedule,
-			Description: "Create or update a scheduled prompt that runs automatically on a cron schedule. The slug is a short unique id (reusing it edits that schedule). The prompt is the instruction that will run on schedule; it arrives later as a new prompt (see \"Scheduling\" in your instructions).\n\nCron accepts a standard 5-field expression (minute hour day-of-month month day-of-week) or a descriptor: @yearly, @monthly, @weekly, @daily (=@midnight), @hourly, or @every <duration> (e.g. @every 1h30m). The minimum interval is 1 minute — anything more frequent (e.g. @every 30s) is rejected.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{"slug":{"type":"string","description":"Short unique id for the schedule (kebab-case, e.g. \"daily-standup\")"},"cron":{"type":"string","description":"5-field cron (e.g. \"0 9 * * 1-5\" = weekdays 9am), or a descriptor: @daily, @hourly, @weekly, @monthly, @yearly, @every <duration>. Minimum interval: 1 minute."},"prompt":{"type":"string","description":"The prompt to run on schedule"}},"required":["slug","cron","prompt"]}`),
+			Description: "Create or update a prompt that runs on a cron schedule; it arrives later as a new prompt (see \"Scheduling\" in your instructions). Reusing a slug edits that schedule.",
+			InputSchema: json.RawMessage(`{
+	"type": "object",
+	"properties": {
+		"slug": {
+			"type": "string",
+			"description": "Short unique id: letters, digits, '.', '_' and '-' (e.g. \"daily-standup\")"
+		},
+		"cron": {
+			"type": "string",
+			"description": "5 fields (minute hour day-of-month month day-of-week; \"0 9 * * 1-5\" = weekdays 9am) or @hourly, @daily, @weekly, @monthly, @yearly, @every <duration> (e.g. @every 1h30m). Minimum interval: 1 minute."
+		},
+		"prompt": {
+			"type": "string",
+			"description": "The prompt to run"
+		}
+	},
+	"required": [
+		"slug",
+		"cron",
+		"prompt"
+	]
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			var p struct {
@@ -80,8 +101,11 @@ func ScheduleList(store ScheduleStore, owner string) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        ToolScheduleList,
-			Description: "List all scheduled prompts, including each one's cron expression, prompt, run count, and last run time \u2014 useful to review what's scheduled and whether it has been firing. Response is JSON.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Description: "List this session's schedules: cron, prompt, run count and last run.",
+			InputSchema: json.RawMessage(`{
+	"type": "object",
+	"properties": {}
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			entries := store.Entries(owner)

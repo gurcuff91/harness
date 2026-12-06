@@ -326,9 +326,12 @@ func TestTheLightAgentIsMuchSmaller(t *testing.T) {
 	if lp >= fp || lt >= ft {
 		t.Fatalf("light=(%d chars, %d bytes) is not smaller than full=(%d, %d)", lp, lt, fp, ft)
 	}
-	// colleagues alone are about 2 500 characters of prompt and 3 000 bytes of tool definitions
-	if fp-lp < 2000 || ft-lt < 2500 {
-		t.Errorf("the extras weigh only %d chars of prompt and %d bytes of tools; the claim is about 2 800 and 4 600", fp-lp, ft-lt)
+	// Measured after the tool descriptions were shortened (v0.141.3): the two
+	// extras are about 3 800 characters of prompt and 2 300 bytes of tool
+	// definitions. The floors are well under that: what this guards is that the
+	// extras are a real, sizeable saving — not their exact weight.
+	if fp-lp < 2000 || ft-lt < 1500 {
+		t.Errorf("the extras weigh only %d chars of prompt and %d bytes of tools; expected about 3 800 and 2 300", fp-lp, ft-lt)
 	}
 }
 

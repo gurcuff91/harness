@@ -38,28 +38,48 @@ func Edit(cwd string) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        "Edit",
-			Description: "Edit a file using exact text replacement. old_text must match a unique region of the file exactly (whitespace and newlines included). For a single change, pass 'old_text' and 'new_text'. To change several places in one file at once, pass an 'edits' array of {old_text, new_text} — each old_text is matched against the ORIGINAL file, so keep them disjoint and non-overlapping; merge nearby changes into one edit. Keep old_text minimal but unique. Prefer this over rewriting the whole file.",
+			Description: "Edit a file by exact text replacement; prefer it over rewriting the whole file. Each old_text must match exactly one place in the file (whitespace and newlines included): keep it minimal but unique. One change: old_text and new_text. Several in one file: edits, each matched against the ORIGINAL file, so keep them disjoint and merge nearby changes into one.",
 			InputSchema: json.RawMessage(`{
+	"type": "object",
+	"properties": {
+		"path": {
+			"type": "string",
+			"description": "File to edit"
+		},
+		"old_text": {
+			"type": "string",
+			"description": "Text to find (single edit)"
+		},
+		"new_text": {
+			"type": "string",
+			"description": "Its replacement"
+		},
+		"edits": {
+			"type": "array",
+			"description": "Several replacements; use instead of old_text/new_text",
+			"items": {
 				"type": "object",
 				"properties": {
-					"path": {"type": "string", "description": "Path to the file to edit"},
-					"old_text": {"type": "string", "description": "Single edit: exact text to find (must be unique in the file). Use with new_text."},
-					"new_text": {"type": "string", "description": "Single edit: replacement text. Use with old_text."},
-					"edits": {
-						"type": "array",
-						"description": "Multiple edits at once: replacements applied to the original file. Keep them disjoint (non-overlapping); merge nearby changes into a single edit. Use this OR old_text/new_text, not both.",
-						"items": {
-							"type": "object",
-							"properties": {
-								"old_text": {"type": "string", "description": "Exact text to find (must be unique in the file)"},
-								"new_text": {"type": "string", "description": "Replacement text"}
-							},
-							"required": ["old_text", "new_text"]
-						}
+					"old_text": {
+						"type": "string",
+						"description": "Text to find"
+					},
+					"new_text": {
+						"type": "string",
+						"description": "Its replacement"
 					}
 				},
-				"required": ["path"]
-			}`),
+				"required": [
+					"old_text",
+					"new_text"
+				]
+			}
+		}
+	},
+	"required": [
+		"path"
+	]
+}`),
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			var args editInput

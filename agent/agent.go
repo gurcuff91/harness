@@ -1576,16 +1576,8 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 		}
 	}
 
-	// Deliberately brief — just a pointer that this capability exists.
-	// SessionInfo's own Description carries the actual detail (what it
-	// returns, when to use it); duplicating that here would be redundant.
-	// Gated on isToolAllowed (not a dedicated EnableX flag — SessionInfo is
-	// always registered like any other built-in; DisallowedTools is the
-	// only way to turn it off, see buildSessionTools' own comment).
-	if a.isToolAllowed(tools.ToolSessionInfo) {
-		b.WriteString("\n\n## Session Tools\n\nYou have SessionInfo (this session's own identity/config) available — use it when you need information about the current session itself.")
-	}
-
+	// No section for SessionInfo: its own description says what it returns and
+	// when to use it, and a section that only pointed at it cost every request.
 	// Gated on EnableScheduler, matching scheduleAdapter()'s exact
 	// condition — not a.schedStore != nil (the store always opens
 	// regardless, but the tools this section describes are only actually
