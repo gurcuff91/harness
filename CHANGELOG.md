@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.141.1] - 2026-12-06
+
+### Fixed — text from outside can no longer leave its envelope (security)
+Found by an audit of everything sent to the model. A prompt that does not come from the person is wrapped in a tag that says where it came from (`<slack …>`, `<telegram …>`, `<colleague …>`, `<scheduled …>`, `<subagent …>`), and the "who you obey" rules rest on what is INSIDE it. The body was not escaped (only `<subagent>`'s closing tag was), so a message could close its own block and open another one:
+- A Slack or Telegram message containing `</slack>` put text outside the block and could open a fake `<slack user="…">` (another sender) or a fake `<slack-attach path="/etc/…"/>` (an attachment that was never sent). The same for a colleague's question carrying a fake `<colleague from="other" reply>`.
+- Now every body goes through one function (`internal/envelope`): each opening or closing use of the envelope's tag, and of the tags that extend it (`<slack-attach`, `<slack-upload`…), in any letter case, gets a backslash after the `<`. The text stays readable; a longer word (`<slackware>`) is untouched.
+- **A memory's slug is listed in the system prompt**, and was not validated: a slug with newlines put a section of its own (`## …`) into the prompt of every later session, of every project for a global memory. **A schedule's slug** went unescaped into `<scheduled slug="…">`. Both are now plain identifiers: letters, digits, `.`, `_` and `-`, starting with a letter or a digit, at most 100 characters. Refused at the tool, at `admin.Memory.Put` (HTTP 400) and in the SQLite store; and the system prompt lists only slugs that pass, so a custom store or one a client serves cannot inject either. **Behavior change:** a slug outside that rule is refused with a message saying what is allowed (existing memories are untouched: they are only skipped from the list if their slug does not pass).
+
+Checked live: a real model (claude-haiku-5-5 and MiniMax-M2.7) received a colleague's question carrying a forged reply, with the tags neutralized, and answered the real question. Prompt-level text still cannot be a security boundary; this closes the structural hole under it.
+
+### Changed
+- Claude Code identity version bumped to 2.1.290.
+
 ## [0.141.0] - 2026-11-30
 
 ### Changed — BREAKING: the colleague channel is opt-in per session

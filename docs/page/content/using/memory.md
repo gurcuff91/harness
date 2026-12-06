@@ -13,7 +13,7 @@ When the agent has memory, its system prompt gets a short `## Memory` section te
 
 | Tool | Purpose |
 | --- | --- |
-| `MemoWrite` | Save a memory: `slug`, `content`, optional `global`. Reusing a slug overwrites that memory. |
+| `MemoWrite` | Save a memory: `slug`, `content`, optional `global`. Reusing a slug overwrites that memory. A slug is a plain identifier: letters, digits, `.`, `_` and `-`, starting with a letter or a digit, at most 100 characters. |
 | `MemoSearch` | Full-text search by `query` (ranked by relevance), or list all memories when `query` is omitted (most recently updated first). Supports `include_content` (default true), `skip` and `limit` (default 10). |
 | `MemoDelete` | Delete a memory by `slug`; set `global` to delete a global one. |
 

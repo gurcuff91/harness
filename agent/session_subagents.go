@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"github.com/gurcuff91/harness/internal/envelope"
 	"strings"
 	"sync"
 	"time"
@@ -214,12 +215,10 @@ func (s *Session) removeSubagent(name string) {
 	}
 }
 
-// escapeSubagentText keeps a `</subagent>` inside a sub-agent's text from
-// closing the reply tag early: `</subagent` becomes `<\/subagent`. Minimal on
-// purpose — the model reads it as the same text, and nothing else changes.
-func escapeSubagentText(text string) string {
-	return strings.ReplaceAll(text, "</subagent", `<\/subagent`)
-}
+// escapeSubagentText keeps a sub-agent's text from closing its reply tag or
+// opening another one (`</subagent` → `<\/subagent`, `<subagent` → `<\subagent`).
+// The model reads it as the same text; nothing else changes.
+var escapeSubagentText = envelope.For(subagentOrigin)
 
 // subagentReply is the prompt that carries a sub-agent's answer:
 // `<subagent name="N" reply>TEXT</subagent>`, or, when it failed or ran out of

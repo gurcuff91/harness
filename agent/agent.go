@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gurcuff91/harness/agent/profiles"
+	"github.com/gurcuff91/harness/internal/envelope"
+	"html"
 	"reflect"
 	"runtime"
 	"strings"
@@ -394,8 +396,13 @@ func (a *Agent) fireScheduledPrompt(sc schedule.Schedule) {
 // waiting at the other end and no person sent it — also when its turn is
 // routed to a channel conversation.
 func wrapScheduled(slug, prompt string) string {
-	return `<scheduled slug="` + slug + `">` + "\n" + strings.TrimSpace(prompt) + "\n</scheduled>"
+	return `<scheduled slug="` + html.EscapeString(slug) + `">` + "\n" + escapeScheduled(strings.TrimSpace(prompt)) + "\n</scheduled>"
 }
+
+// escapeScheduled keeps a schedule's prompt from closing its wrapper or opening
+// another one. The slug is validated when the schedule is created; it is
+// escaped here too for schedules stored before that rule.
+var escapeScheduled = envelope.For("scheduled")
 
 // scheduleOrigin is the origin a schedule created now records: the current
 // turn's, when it is a conversation one of the session's channels owns
@@ -1545,6 +1552,12 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 					count = 30
 				}
 				for i := 0; i < count; i++ {
+					// A slug is listed only if it is a plain identifier: a
+					// store that does not validate (one a client serves) must
+					// not be able to put text of its own into the prompt.
+					if memory.ValidateSlug(res.Results[i].Slug) != nil {
+						continue
+					}
 					b.WriteString(fmt.Sprintf("- %s\n", res.Results[i].Slug))
 				}
 				if len(res.Results) > 30 {

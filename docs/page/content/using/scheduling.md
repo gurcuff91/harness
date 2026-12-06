@@ -31,7 +31,7 @@ It calls the `Schedule` tool with a slug, a cron expression and the prompt:
 
 | Tool | Purpose |
 | --- | --- |
-| `Schedule` | Create or update a schedule. Reusing a slug edits it. Arguments: `slug`, `cron`, `prompt`. |
+| `Schedule` | Create or update a schedule. Reusing a slug edits it. Arguments: `slug` (letters, digits, `.`, `_` and `-`, starting with a letter or a digit, at most 100 characters), `cron`, `prompt`. |
 | `ScheduleList` | List this session's schedules with cron, prompt, run count and last run time. |
 | `ScheduleDelete` | Delete a schedule by slug. |
 

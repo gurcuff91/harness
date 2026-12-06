@@ -1,6 +1,7 @@
 package slack
 
 import (
+	"github.com/gurcuff91/harness/internal/envelope"
 	"html"
 	"regexp"
 	"strings"
@@ -46,7 +47,7 @@ func buildPrompt(userID, channelID, thread, text string, atts []attachment) stri
 	b.WriteString(`">`)
 	b.WriteByte('\n')
 	if t := strings.TrimSpace(text); t != "" {
-		b.WriteString(t)
+		b.WriteString(escapeBody(t))
 		b.WriteByte('\n')
 	}
 	for _, a := range atts {
@@ -71,6 +72,11 @@ func buildPrompt(userID, channelID, thread, text string, atts []attachment) stri
 
 // attr escapes a value for a double-quoted attribute.
 func attr(s string) string { return html.EscapeString(s) }
+
+// escapeBody keeps a message from closing its own block or opening another one
+// (a fake sender, a fake attachment): the authority rules rest on what is
+// INSIDE the block.
+var escapeBody = envelope.For(Type)
 
 var (
 	// uploadTag matches <slack-upload path="..."/> (single or double quotes,

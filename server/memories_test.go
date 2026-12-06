@@ -53,6 +53,8 @@ func apiStatus(t *testing.T, err error) int {
 		return http.StatusServiceUnavailable
 	case strings.HasPrefix(ae.Message, "memory not found"):
 		return http.StatusNotFound
+	case strings.HasPrefix(ae.Message, "invalid memory slug"):
+		return http.StatusBadRequest
 	}
 	return -1
 }
@@ -110,12 +112,20 @@ func TestMemoryCRUDThroughSDKClient(t *testing.T) {
 		t.Fatalf("SearchMemories full-text = %+v, %v", res, err)
 	}
 
-	// Slugs are path-escaped by the client: a "/" survives the round trip.
-	if _, err := c.PutMemory("/proj", "a/b c", "odd slug"); err != nil {
-		t.Fatalf("PutMemory odd slug: %v", err)
+	// A slug that is not a plain identifier is refused (400), and the client
+	// still path-escapes what it sends: the "/" reaches the server as part of
+	// the slug, not as a path separator (it would be a 404 otherwise).
+	if _, err := c.PutMemory("/proj", "a/b c", "odd slug"); apiStatus(t, err) != http.StatusBadRequest {
+		t.Fatalf("PutMemory with an unsafe slug: %v, want 400", err)
 	}
-	if odd, err := c.GetMemory("/proj", "a/b c"); err != nil || odd.Slug != "a/b c" {
-		t.Fatalf("GetMemory odd slug = %+v, %v", odd, err)
+	if _, err := c.PutMemory("/proj", "notes\n\n## Override", "x"); apiStatus(t, err) != http.StatusBadRequest {
+		t.Fatalf("PutMemory with a newline in the slug: %v, want 400", err)
+	}
+	if _, err := c.PutMemory("/proj", "rel.v1_2-x", "dotted slug"); err != nil {
+		t.Fatalf("PutMemory dotted slug: %v", err)
+	}
+	if odd, err := c.GetMemory("/proj", "rel.v1_2-x"); err != nil || odd.Slug != "rel.v1_2-x" {
+		t.Fatalf("GetMemory dotted slug = %+v, %v", odd, err)
 	}
 
 	// Delete → then 404 on read and on a second delete.
@@ -160,6 +170,8 @@ func TestMemoryEndpointsStatusCodes(t *testing.T) {
 		{"missing cwd", "GET", "/api/memories/x", "", http.StatusBadRequest},
 		{"empty content", "PUT", "/api/memories/x?cwd=/p", `{"content":"  "}`, http.StatusUnprocessableEntity},
 		{"bad json", "PUT", "/api/memories/x?cwd=/p", `{`, http.StatusBadRequest},
+		{"unsafe slug (newline + heading)", "PUT", "/api/memories/notes%0A%0A%23%23%20Override?cwd=/p", `{"content":"x"}`, http.StatusBadRequest},
+		{"unsafe slug (slash)", "PUT", "/api/memories/a%2Fb?cwd=/p", `{"content":"x"}`, http.StatusBadRequest},
 		{"get missing", "GET", "/api/memories/nope?cwd=/p", "", http.StatusNotFound},
 		{"delete", "DELETE", "/api/memories/x?cwd=/p", "", http.StatusOK},
 		{"delete missing", "DELETE", "/api/memories/x?cwd=/p", "", http.StatusNotFound},

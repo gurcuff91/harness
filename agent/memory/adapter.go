@@ -11,6 +11,10 @@ type ToolAdapter struct{ s Store }
 func NewToolAdapter(s Store) *ToolAdapter { return &ToolAdapter{s: s} }
 
 func (a *ToolAdapter) Write(cwd, slug, content string, global bool) (bool, error) {
+	// Checked here too, whatever the store: one served by a client may not.
+	if err := ValidateSlug(slug); err != nil {
+		return false, err
+	}
 	return a.s.Write(cwd, slug, content, global)
 }
 

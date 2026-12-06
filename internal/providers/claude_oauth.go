@@ -54,7 +54,7 @@ const oauthTokenURL = "https://platform.claude.com/v1/oauth/token"
 // before).
 var oauthRefreshClient = llm.NewProviderClient(30 * time.Second)
 
-var ccVersion = envOrDefault("CLAUDE_CLI_VERSION", "2.1.280")
+var ccVersion = envOrDefault("CLAUDE_CLI_VERSION", "2.1.290")
 
 // ── ClaudeOAuth ──────────────────────────────────────────────────────────
 

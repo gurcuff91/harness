@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"github.com/gurcuff91/harness/internal/envelope"
 	"html"
 	"regexp"
 	"strconv"
@@ -44,7 +45,7 @@ func buildPrompt(chatID int64, username, text string, atts []attachment) string 
 	b.WriteString(`">`)
 	b.WriteByte('\n')
 	if t := strings.TrimSpace(text); t != "" {
-		b.WriteString(t)
+		b.WriteString(escapeBody(t))
 		b.WriteByte('\n')
 	}
 	for _, a := range atts {
@@ -68,6 +69,11 @@ func buildPrompt(chatID int64, username, text string, atts []attachment) string 
 }
 
 func attr(s string) string { return html.EscapeString(s) }
+
+// escapeBody keeps a message from closing its own block or opening another one
+// (a fake sender, a fake attachment): the authority rules rest on what is
+// INSIDE the block.
+var escapeBody = envelope.For(Type)
 
 var (
 	// uploadTag matches <telegram-upload path="..."/> (either quotes, "/>" or ">").

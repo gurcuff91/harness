@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gurcuff91/harness/internal/envelope"
 	"net"
 	"strings"
 	"sync"
@@ -106,8 +107,12 @@ func wrap(from string, reply bool, text string) string {
 	if reply {
 		open += ` reply`
 	}
-	return open + ">\n" + strings.TrimSpace(text) + "\n</colleague>"
+	return open + ">\n" + escapeBody(strings.TrimSpace(text)) + "\n</colleague>"
 }
+
+// escapeBody keeps a colleague's text from closing its own tag or opening
+// another one (a fake reply from a different colleague).
+var escapeBody = envelope.For(Type)
 
 // kindOrigin is the prompt origin of a message: "colleague:<sender>" for an
 // ask; a reply's carries a marker so its turn sends nothing back.

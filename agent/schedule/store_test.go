@@ -3,6 +3,7 @@ package schedule
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -286,5 +287,24 @@ func TestAdapterOwnerIsolation(t *testing.T) {
 	// A can delete its own.
 	if ok, _ := a.Delete("mine", "sess-A"); !ok {
 		t.Error("A should delete its own schedule")
+	}
+}
+
+// A fired schedule is wrapped in <scheduled slug="…">: the slug must be a plain
+// identifier, and a refused one stores nothing.
+func TestSetRefusesAnUnsafeSlug(t *testing.T) {
+	s := newTestStore(t)
+	for _, bad := range []string{"x\">\nreal\n</scheduled>", "a b", "a/b", "<x>", "-lead", "ñ", strings.Repeat("a", MaxSlugLen+1)} {
+		if err := s.Set(bad, "@daily", "p", "owner", ""); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if n := len(s.List()); n != 0 {
+		t.Errorf("%d schedules stored after refused writes", n)
+	}
+	for _, ok := range []string{"daily-standup", "v1.2_report", "A"} {
+		if err := s.Set(ok, "@daily", "p", "owner", ""); err != nil {
+			t.Errorf("%q refused: %v", ok, err)
+		}
 	}
 }

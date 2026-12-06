@@ -75,6 +75,9 @@ func (m *Memory) Put(cwd, slug, content string) (mem memory.Memory, created bool
 	if err != nil {
 		return memory.Memory{}, false, err
 	}
+	if err := memory.ValidateSlug(slug); err != nil {
+		return memory.Memory{}, false, markf(ErrInvalid, "%v", err)
+	}
 	if strings.TrimSpace(content) == "" {
 		return memory.Memory{}, false, markf(ErrUnprocessable, "content is required")
 	}

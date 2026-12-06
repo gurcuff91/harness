@@ -107,6 +107,9 @@ END;`
 // is true, the memory is stored under the GlobalCWD sentinel instead of cwd, so
 // it surfaces in every project's searches.
 func (s *SQLiteStore) Write(cwd, slug, content string, global bool) (created bool, err error) {
+	if err := ValidateSlug(slug); err != nil {
+		return false, err
+	}
 	if global {
 		cwd = GlobalCWD
 	}

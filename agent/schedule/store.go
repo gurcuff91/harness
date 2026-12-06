@@ -9,6 +9,7 @@ package schedule
 
 import (
 	"fmt"
+	"regexp"
 	"time"
 
 	"github.com/gurcuff91/harness/internal/config"
@@ -35,6 +36,25 @@ var parser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cr
 // minInterval is the finest schedule the engine can honor — it polls once per
 // this interval, and the smallest cron field (minute) is already 1 minute.
 const minInterval = time.Minute
+
+// MaxSlugLen is the longest slug a schedule can have.
+const MaxSlugLen = 100
+
+var slugRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// ValidateSlug says whether slug is a plain identifier (letters, digits, '.',
+// '_' and '-', starting with a letter or a digit, at most MaxSlugLen). A fired
+// schedule reaches the model wrapped in <scheduled slug="…">, so a slug with a
+// quote or a newline would put text of its own around the prompt.
+func ValidateSlug(slug string) error {
+	if len(slug) > MaxSlugLen {
+		return fmt.Errorf("schedule: invalid slug: longer than %d characters", MaxSlugLen)
+	}
+	if !slugRe.MatchString(slug) {
+		return fmt.Errorf("schedule: invalid slug %q: use letters, digits, '.', '_' and '-', starting with a letter or a digit (e.g. \"daily-standup\")", slug)
+	}
+	return nil
+}
 
 // ValidateCron reports whether spec is a valid 5-field cron expression (or a
 // supported @descriptor), AND that it doesn't run more often than once a minute.
@@ -115,6 +135,9 @@ func (s *Store) UpdateSchedule(
 func (s *Store) Set(slug, spec, prompt, owner, origin string) error {
 	if slug == "" {
 		return fmt.Errorf("schedule: slug is required")
+	}
+	if err := ValidateSlug(slug); err != nil {
+		return err
 	}
 	if prompt == "" {
 		return fmt.Errorf("schedule: prompt is required")
