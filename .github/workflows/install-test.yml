@@ -48,7 +48,11 @@ jobs:
           v=$(curl -fsSI -o /dev/null -w '%{redirect_url}' https://github.com/gurcuff91/harness/releases/latest); v=${v##*/}
           cd "$RUNNER_TEMP/mirror"
           gh release download "$v" -R gurcuff91/harness >/dev/null
-          sed -i.bak 's/^./0/' SHA256SUMS.txt
+          # Change the first hex digit of every hash to a DIFFERENT one (0↔1…):
+          # replacing it with a fixed character leaves a hash that already starts
+          # with it untouched, and the test then tampers with nothing.
+          sed -i.bak -e 's/^0/X/' -e 's/^[1-9a-f]/0/' -e 's/^X/1/' SHA256SUMS.txt
+          if cmp -s SHA256SUMS.txt SHA256SUMS.txt.bak; then echo "the checksums were not tampered with"; exit 1; fi
           python3 -m http.server 8099 >/dev/null 2>&1 &
           sleep 1
           if HARNESS_VERSION="$v" HARNESS_DOWNLOAD_URL=http://127.0.0.1:8099 sh "$GITHUB_WORKSPACE/docs/page/static/install.sh"; then
@@ -106,7 +110,11 @@ jobs:
           $m = Join-Path $env:RUNNER_TEMP 'mirror'; New-Item -ItemType Directory -Force $m | Out-Null
           gh release download $v -R gurcuff91/harness -D $m
           $sums = Join-Path $m 'SHA256SUMS.txt'
-          (Get-Content $sums) -replace '^.','0' | Set-Content $sums
+          # Flip the first hex digit to a DIFFERENT one (a fixed character would
+          # leave a hash that already starts with it untouched).
+          $before = Get-Content $sums -Raw
+          (Get-Content $sums) | ForEach-Object { if ($_ -match '^0') { $_ -replace '^0','1' } else { $_ -replace '^.','0' } } | Set-Content $sums
+          if ((Get-Content $sums -Raw) -eq $before) { throw 'the checksums were not tampered with' }
           $srv = Start-Process python -ArgumentList '-m','http.server','8099','--directory',$m -PassThru -WindowStyle Hidden
           Start-Sleep 2
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'lad2'
