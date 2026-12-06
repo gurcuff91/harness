@@ -52,7 +52,7 @@ The minimum interval is one minute; `@every 30s` is rejected.
 
 ## What happens when a schedule fires
 
-- The prompt is delivered to the **session that created it**, wrapped as `<scheduled slug="...">...</scheduled>` so the model knows nobody is waiting at the other end. The TUI echoes it with the `◷` icon.
+- The prompt is delivered to the **session that created it**, wrapped as `<scheduled slug="...">...</scheduled>` so the model knows nobody is waiting at the other end. A schedule asked for from a conversation (a Slack message, a colleague) carries it too, `<scheduled slug="..." from="slack:C0456">`, and the model is told to treat it as a request arriving from there: scheduling something does not give it the authority of the person at the session. This is an instruction to the model, not an enforced limit. The TUI echoes it with the `◷` icon.
 - If the schedule was created while answering an input-channel conversation (a Slack channel or thread, a Telegram chat, a colleague's question) and the session still listens to it, the turn goes back to that conversation and its reply is published there.
 - Otherwise the prompt runs in the session with no destination other than the session itself.
 - The session must be open in a process running the scheduler. If it is not, nothing fires and nothing is recorded as a run; schedules are not queued while the session is closed.

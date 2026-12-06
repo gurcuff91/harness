@@ -121,7 +121,7 @@ func TestAFiredScheduleGoesBackToItsChannel(t *testing.T) {
 		return len(evs) > 0 && evs[len(evs)-1].Type == types.EventTurnEnd
 	})
 	p := snapshot()
-	if len(p) != 1 || p[0].Origin != "fake:ONE:chat-7" || !strings.Contains(p[0].Output, `<scheduled slug="standup">`) || !strings.Contains(p[0].Output, "post the standup") {
+	if len(p) != 1 || p[0].Origin != "fake:ONE:chat-7" || !strings.Contains(p[0].Output, `<scheduled slug="standup" from="fake:ONE:chat-7">`) || !strings.Contains(p[0].Output, "post the standup") {
 		t.Fatalf("fired prompt = %+v", p)
 	}
 
@@ -137,6 +137,16 @@ func TestAFiredScheduleGoesBackToItsChannel(t *testing.T) {
 		if e.Origin != OriginUser || !strings.HasPrefix(e.Output, "<scheduled slug=") {
 			t.Errorf("fallback prompt = %+v", e)
 		}
+	}
+	// The wrapper says where each was asked from, whatever the routing: the one
+	// set up by the person carries no from; the one asked for from a
+	// conversation the session no longer listens to STILL carries it — that is
+	// what tells the model whose authority it runs with.
+	if strings.Contains(p[1].Output, "from=") {
+		t.Errorf("the person's own schedule carries a from: %q", p[1].Output)
+	}
+	if !strings.HasPrefix(p[2].Output, `<scheduled slug="gone" from="fake:OTHER">`) {
+		t.Errorf("a schedule from a conversation no longer bound lost its from: %q", p[2].Output)
 	}
 	waitFor(t, "turns settle", func() bool { return !sess.IsBusy() })
 	if n := len(ch.eventsOf("ONE")) - before; n != 0 {

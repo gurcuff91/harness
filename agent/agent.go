@@ -382,7 +382,9 @@ func (a *Agent) fireScheduledPrompt(sc schedule.Schedule) {
 	if sess == nil {
 		return
 	}
-	text := wrapScheduled(sc.Slug, sc.Prompt)
+	// The wrapper carries where the schedule was asked from, whether or not the
+	// session still listens there: that is whose authority it runs with.
+	text := wrapScheduled(sc.Slug, sc.Origin, sc.Prompt)
 	if sc.Origin != "" && sess.channels.listensTo(sc.Origin) {
 		// Created from a channel conversation the session still listens to:
 		// the turn goes back there, and the channel publishes its reply.
@@ -393,10 +395,17 @@ func (a *Agent) fireScheduledPrompt(sc schedule.Schedule) {
 }
 
 // wrapScheduled marks a fired schedule's prompt, so the model knows nobody is
-// waiting at the other end and no person sent it — also when its turn is
-// routed to a channel conversation.
-func wrapScheduled(slug, prompt string) string {
-	return `<scheduled slug="` + html.EscapeString(slug) + `">` + "\n" + escapeScheduled(strings.TrimSpace(prompt)) + "\n</scheduled>"
+// waiting at the other end and no person sent it just now — also when its turn
+// is routed to a channel conversation. from is the conversation the schedule
+// was asked from ("" when the person at the session set it up): it runs with
+// that requester's authority, so the model must be able to see it. The model
+// never sees a prompt's origin otherwise.
+func wrapScheduled(slug, from, prompt string) string {
+	open := `<scheduled slug="` + html.EscapeString(slug) + `"`
+	if from != "" {
+		open += ` from="` + html.EscapeString(from) + `"`
+	}
+	return open + ">\n" + escapeScheduled(strings.TrimSpace(prompt)) + "\n</scheduled>"
 }
 
 // escapeScheduled keeps a schedule's prompt from closing its wrapper or opening
@@ -1583,7 +1592,7 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 	// registered when this instance runs the engine; mentioning them
 	// otherwise would describe tools the model doesn't have).
 	if a.opts.EnableScheduler {
-		b.WriteString("\n\n## Scheduling\n\nYou can schedule prompts to run automatically on a recurring cron schedule. Use Schedule to create or update one, ScheduleList to review what's scheduled and how often it has run, and ScheduleDelete to remove one. Schedule work the user wants done repeatedly on a cadence; the prompt runs later exactly as if the user sent it.")
+		b.WriteString(schedulingSection)
 	}
 
 	// Gated on the Subagent tool being allowed — the same condition that registers
