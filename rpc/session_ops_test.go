@@ -140,6 +140,10 @@ func TestSessionPromptQueuedWhileBusy(t *testing.T) {
 	if !info.Busy || info.QueueDepth != 1 {
 		t.Fatalf("info = busy %v queue %d", info.Busy, info.QueueDepth)
 	}
+	// The queue itself: the waiting prompt, with its text, origin and arrival.
+	if len(info.Queue) != 1 || info.Queue[0].Text != "two" || info.Queue[0].Origin != "user" || info.Queue[0].QueuedAt.IsZero() || len(info.Queue) != info.QueueDepth {
+		t.Fatalf("queue = %+v, want the one waiting prompt \"two\"", info.Queue)
+	}
 	// compact and reset refuse while a turn runs
 	c.fail("session/compact", SessionIDParams{ID: d.ID}, CodeConflict, "conflict")
 	c.fail("session/reset", SessionIDParams{ID: d.ID}, CodeConflict, "conflict")
@@ -298,6 +302,10 @@ func TestSessionReadShapes(t *testing.T) {
 	raw, je := c.call("session/info", SessionIDParams{ID: d.ID})
 	if je != nil {
 		t.Fatal(je)
+	}
+	// idle: the queue is an EMPTY ARRAY, never null
+	if !strings.Contains(string(raw), `"queue":[]`) {
+		t.Errorf("an idle session must report \"queue\":[], got: %s", raw)
 	}
 	for _, k := range []string{`"version"`, `"session"`, `"busy"`, `"queue_depth"`, `"mcp_connected"`, `"schedule_count"`, `"os"`, `"arch"`} {
 		if !strings.Contains(string(raw), k) {

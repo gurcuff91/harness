@@ -920,7 +920,22 @@ const openAPISpecTemplate = `{
           "arch":          { "type": "string", "example": "arm64" },
           "terminal":      { "type": "string", "example": "Ghostty", "description": "The terminal the session runs in, when the server's agent runs in one (the TUI); omitted otherwise." },
           "busy":          { "type": "boolean" },
-          "queue_depth":   { "type": "integer" }
+          "queue_depth":   { "type": "integer", "description": "How many prompts wait behind the running turn (the length of queue)." },
+          "queue": {
+            "type": "array",
+            "description": "The prompts waiting behind the running turn, in the order they will run (the next one first). Always an array. The prompt being processed is not in it: a prompt leaves the queue when its turn starts. It is a snapshot. Texts are returned in full; what to show, and how much, is the client's decision.",
+            "items": { "$ref": "#/components/schemas/QueuedPrompt" }
+          }
+        }
+      },
+      "QueuedPrompt": {
+        "type": "object",
+        "properties": {
+          "text":         { "type": "string", "description": "Exactly what the model will receive, in full (a skill's body, a long message)." },
+          "display_text": { "type": "string", "description": "What a frontend should show instead of text (\"Skill:release\", \"subagent:kano reply (12 lines)\"); omitted when text itself is what to show." },
+          "origin":       { "type": "string", "example": "slack:C0456", "description": "Where the prompt came from: user, slack:<id>, colleague:<id>, subagent:<name>… (user when none was set)." },
+          "images":       { "type": "integer", "description": "How many images the prompt carries (their bytes are not listed)." },
+          "queued_at":    { "type": "string", "format": "date-time", "description": "When the prompt arrived, in UTC." }
         }
       },
       "ContextBreakdown": {

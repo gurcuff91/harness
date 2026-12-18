@@ -105,7 +105,7 @@ Open the stream **before** sending the prompt: a prompt's echo is an event on th
 | `DeleteSession(id)` | Delete a stored session. |
 | `StopSession(id)` | Cancel the running turn. |
 | `GetMessages(id)`, `GetMessagesWith(id, client.MessagesOptions{...})` | History; the second reads a window of it. |
-| `GetSessionContext(id)`, `GetSessionInfo(id)`, `GetSystemPrompt(id)`, `GetSessionTools(id)` | Introspection. |
+| `GetSessionContext(id)`, `GetSessionInfo(id)`, `GetSystemPrompt(id)`, `GetSessionTools(id)` | Introspection. `GetSessionInfo` also lists the queued prompts (`Queue`: full text, display text, origin, image count, arrival time). |
 | `GetMessageImage(id, index, n)` | The bytes of the n-th image of a message. |
 
 Session options have the same names as in the agent: `client.SessionWithChannels(types.InputChannel{...})` and `client.SessionWithEnabledProfiles(names...)`. Profiles use PATCH semantics: not passed leaves the binding unchanged, names replace it, passing none removes all. An unknown profile name or channel is a 400; a conversation another session already listens to is a 409.

@@ -1077,7 +1077,8 @@ Response 200 fields:
 | `busy` | boolean | no |  |
 | `mcp_connected` | integer | no |  |
 | `os` | string | no |  |
-| `queue_depth` | integer | no |  |
+| `queue` | array of `QueuedPrompt` | no | The prompts waiting behind the running turn, in the order they will run (the next one first). Always an array. The prompt being processed is not in it: a prompt leaves the queue when its turn starts. It is a snapshot. Texts are returned in full; what to show, and how much, is the client's decision. |
+| `queue_depth` | integer | no | How many prompts wait behind the running turn (the length of queue). |
 | `schedule_count` | integer | no |  |
 | `session` | `SessionDetail` | no |  |
 | `terminal` | string | no | The terminal the session runs in, when the server's agent runs in one (the TUI); omitted otherwise. |

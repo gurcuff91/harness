@@ -943,6 +943,11 @@ type sessionInfoDTO struct {
 	// Runtime state — only meaningful while the session is active.
 	Busy       bool `json:"busy"`
 	QueueDepth int  `json:"queue_depth"`
+	// Queue is the prompts waiting behind the running turn, in the order they
+	// will run, each with its full text, its display text (when it has one),
+	// origin, image count and arrival time. Always an array. What to show, and
+	// how much of it, is the client's call.
+	Queue []agent.QueuedPrompt `json:"queue"`
 	// Environment counts for this session.
 	MCPConnected  int `json:"mcp_connected"`
 	ScheduleCount int `json:"schedule_count"`
@@ -976,6 +981,7 @@ func (s *Server) handleSessionInfo(w http.ResponseWriter, r *http.Request) {
 		Session:       liveDetail(proxy.session),
 		Busy:          snap.Busy,
 		QueueDepth:    snap.QueueDepth,
+		Queue:         proxy.session.QueuedPrompts(),
 		MCPConnected:  snap.MCPConnected,
 		ScheduleCount: snap.ScheduleCount,
 		OS:            snap.OS,

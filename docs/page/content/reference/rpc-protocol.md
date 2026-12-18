@@ -1135,6 +1135,7 @@ The session's live state: detail, busy, queue depth, MCP and schedule counts, sy
 | `busy` | boolean |  |
 | `mcp_connected` | integer |  |
 | `os` | string |  |
+| `queue` | array of `QueuedPrompt` |  |
 | `queue_depth` | integer |  |
 | `schedule_count` | integer |  |
 | `session` | `SessionDetail` |  |

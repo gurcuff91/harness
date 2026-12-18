@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.142.0] - 2026-12-18
+
+### Added — see the prompts waiting in a session
+- `GET /api/sessions/{id}/info` (and `session/info` over RPC, and `client.SessionInfo`) now carries **`queue`**: the prompts waiting behind the running turn, in the order they will run, each with `text` (exactly what the model will receive, in full), `display_text` (what a frontend should show instead, when there is one: `Skill:release`, `subagent:kano reply (12 lines)`), `origin`, `images` (how many; their bytes are not listed) and `queued_at` (UTC). Always an array. `queue_depth` is unchanged. The API hands over the data and **each frontend decides what to show and how much**: there is no cut in the API (a skill's body can be 264 KB, a colleague's message far more), and `/info` is read by hand, so copying a queue of 0 to 3 entries is cheap.
+- **`Session.QueuedPrompts()`** in the Go SDK (a copy; the running prompt is not in it, a prompt leaves the queue when its turn starts) and **`types.QueuedPrompt`**, shared by the server, the RPC and the client (the client still does not import `agent`). It is deliberately NOT part of `SessionSnapshot`: that is also what a channel (Slack, Telegram) gets for its own `/info`, and a channel should not get the text of what someone asked the session.
+- **`/queue` in the TUI**: position, an origin icon, origin, arrival time and how long it has waited, and the text under it (display text when there is one, up to 500 characters with a `(+N characters)` note, wrapped behind its indent); the first five, then `… and N more`. It is a snapshot, not live.
+
 ## [0.141.3] - 2026-12-06
 
 ### Changed — the built-in tools cost a third less on every request

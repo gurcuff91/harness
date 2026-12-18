@@ -1399,6 +1399,33 @@
       ],
       "type": "object"
     },
+    "QueuedPrompt": {
+      "properties": {
+        "display_text": {
+          "type": "string"
+        },
+        "images": {
+          "type": "integer"
+        },
+        "origin": {
+          "type": "string"
+        },
+        "queued_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "images",
+        "origin",
+        "queued_at",
+        "text"
+      ],
+      "type": "object"
+    },
     "Quota": {
       "properties": {
         "balance": {
@@ -1772,6 +1799,12 @@
         "os": {
           "type": "string"
         },
+        "queue": {
+          "items": {
+            "$ref": "#/$defs/QueuedPrompt"
+          },
+          "type": "array"
+        },
         "queue_depth": {
           "type": "integer"
         },
@@ -1793,6 +1826,7 @@
         "busy",
         "mcp_connected",
         "os",
+        "queue",
         "queue_depth",
         "schedule_count",
         "session",

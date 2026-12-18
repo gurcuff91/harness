@@ -109,3 +109,71 @@ func TestABusySessionQueuesPrompts(t *testing.T) {
 		t.Errorf("history = %v, want both prompts in order", got)
 	}
 }
+
+// QueuedPrompts lists what waits behind the running turn, in the order it will
+// run, with the text, the display text, the origin, the number of images and
+// when each arrived. The running prompt is NOT in it, and a copy is returned.
+func TestQueuedPromptsListsTheWaitingPromptsInOrder(t *testing.T) {
+	sess, p := newGatedSession(t)
+	if got := sess.QueuedPrompts(); len(got) != 0 {
+		t.Fatalf("an idle session has %d queued prompts", len(got))
+	}
+	sess.Prompt(context.Background(), "running now")
+	<-p.started
+	if got := sess.QueuedPrompts(); len(got) != 0 {
+		t.Fatalf("the running prompt is listed as queued: %+v", got)
+	}
+
+	before := time.Now()
+	img := []types.ImageData{{MimeType: "image/png", Base64: "iVBO"}, {MimeType: "image/png", Base64: "iVBP"}}
+	sess.Prompt(context.Background(), "second", PromptWithOrigin("slack:C0456"), PromptWithImages(img...))
+	time.Sleep(15 * time.Millisecond)
+	sess.Prompt(context.Background(), "FULL SKILL BODY", PromptWithOrigin("user"), PromptWithDisplayText("Skill:release"))
+	after := time.Now()
+
+	q := sess.QueuedPrompts()
+	if len(q) != 2 || len(q) != sess.FollowUpCount() {
+		t.Fatalf("queue = %+v, FollowUpCount = %d, want 2 and equal", q, sess.FollowUpCount())
+	}
+	if q[0].Text != "second" || q[0].Origin != "slack:C0456" || q[0].Images != 2 || q[0].DisplayText != "" {
+		t.Errorf("first = %+v", q[0])
+	}
+	if q[1].Text != "FULL SKILL BODY" || q[1].DisplayText != "Skill:release" || q[1].Origin != "user" || q[1].Images != 0 {
+		t.Errorf("second = %+v", q[1])
+	}
+	for i, e := range q {
+		if e.QueuedAt.Before(before) || e.QueuedAt.After(after) || e.QueuedAt.Location() != time.UTC {
+			t.Errorf("entry %d queued_at = %v, want UTC within [%v, %v]", i, e.QueuedAt, before, after)
+		}
+	}
+	if !q[0].QueuedAt.Before(q[1].QueuedAt) {
+		t.Errorf("arrival times are not in queue order: %v, %v", q[0].QueuedAt, q[1].QueuedAt)
+	}
+
+	// The list is a copy: changing it does not touch the queue.
+	q[0].Text = "tampered"
+	if got := sess.QueuedPrompts(); got[0].Text != "second" {
+		t.Errorf("QueuedPrompts returned the live queue: %q", got[0].Text)
+	}
+
+	// When the running turn ends, the first waiting prompt STARTS and leaves the list.
+	close(p.gate)
+	waitFor(t, "the queue to drain", func() bool { return !sess.IsBusy() })
+	if got := sess.QueuedPrompts(); len(got) != 0 {
+		t.Errorf("after draining, %d prompts still listed: %+v", len(got), got)
+	}
+}
+
+// A prompt sent with no origin is reported as "user" (the default every prompt
+// gets), so a client never has to guess.
+func TestQueuedPromptsReportsTheDefaultOriginAsUser(t *testing.T) {
+	sess, p := newGatedSession(t)
+	sess.Prompt(context.Background(), "running")
+	<-p.started
+	sess.Prompt(context.Background(), "plain")
+	if q := sess.QueuedPrompts(); len(q) != 1 || q[0].Origin != "user" {
+		t.Errorf("queue = %+v, want one entry with origin user", q)
+	}
+	close(p.gate)
+	waitFor(t, "drain", func() bool { return !sess.IsBusy() })
+}

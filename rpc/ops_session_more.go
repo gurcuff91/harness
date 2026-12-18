@@ -201,6 +201,7 @@ func opSessionInfo(_ context.Context, s *Server, p SessionIDParams) (SessionInfo
 		Session:       sess.Detail(),
 		Busy:          snap.Busy,
 		QueueDepth:    snap.QueueDepth,
+		Queue:         sess.QueuedPrompts(),
 		MCPConnected:  snap.MCPConnected,
 		ScheduleCount: snap.ScheduleCount,
 		OS:            snap.OS,

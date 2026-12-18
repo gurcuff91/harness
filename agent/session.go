@@ -243,7 +243,14 @@ type followUp struct {
 	// done, when non-nil, receives the turn's final text (or error) once this
 	// specific prompt finishes — used by PromptSync. nil for fire-and-forget.
 	done chan promptResult
+	// queuedAt is when the prompt arrived (UTC), for QueuedPrompts.
+	queuedAt time.Time
 }
+
+// QueuedPrompt is one prompt waiting behind the running turn (see
+// Session.QueuedPrompts). It lives in the types package, which every client
+// shares; this is the same type.
+type QueuedPrompt = types.QueuedPrompt
 
 // ── Prompt options ────────────────────────────────────────────────────────────
 
@@ -441,7 +448,7 @@ func (s *Session) Prompt(ctx context.Context, text string, opts ...PromptOption)
 		s.followMu.Unlock()
 		return types.PromptQueued
 	}
-	s.followUps = append(s.followUps, followUp{text: text, images: c.images, origin: c.origin, displayText: c.displayText})
+	s.followUps = append(s.followUps, followUp{text: text, images: c.images, origin: c.origin, displayText: c.displayText, queuedAt: time.Now().UTC()})
 	if !s.busy {
 		s.busy = true
 		s.followCtx = ctx // parent context for all turns
@@ -468,6 +475,23 @@ func (s *Session) FollowUpCount() int {
 	s.followMu.Lock()
 	defer s.followMu.Unlock()
 	return len(s.followUps)
+}
+
+// QueuedPrompts lists the prompts waiting behind the running turn, in the order
+// they will run (the next one first). The prompt being processed is not in it:
+// a prompt leaves the queue when its turn starts. It is a copy, safe to keep,
+// and it is a snapshot — the queue may have moved by the time it is read.
+// Texts are returned in full (a skill's body, a long message): a caller that
+// shows them decides how much.
+func (s *Session) QueuedPrompts() []QueuedPrompt {
+	s.followMu.Lock()
+	defer s.followMu.Unlock()
+	out := make([]QueuedPrompt, 0, len(s.followUps))
+	for _, f := range s.followUps {
+		// f.origin is never empty: buildPromptConfig defaults it to OriginUser.
+		out = append(out, QueuedPrompt{Text: f.text, DisplayText: f.displayText, Origin: f.origin, Images: len(f.images), QueuedAt: f.queuedAt})
+	}
+	return out
 }
 
 // IsBusy returns whether the session is currently processing a turn.
@@ -599,7 +623,7 @@ func (s *Session) PromptAndWait(ctx context.Context, text string, opts ...Prompt
 	c := buildPromptConfig(opts)
 	done := make(chan promptResult, 1)
 	s.followMu.Lock()
-	s.followUps = append(s.followUps, followUp{text: text, images: c.images, origin: c.origin, displayText: c.displayText, done: done})
+	s.followUps = append(s.followUps, followUp{text: text, images: c.images, origin: c.origin, displayText: c.displayText, done: done, queuedAt: time.Now().UTC()})
 	if !s.busy {
 		s.busy = true
 		s.followCtx = ctx

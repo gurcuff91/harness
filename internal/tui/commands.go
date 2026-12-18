@@ -358,6 +358,10 @@ func (t *TUI) runCommand(cmd string, args []string) {
 		go t.showContext()
 		return
 
+	case "queue":
+		go t.showQueue()
+		return
+
 	case "connect":
 		if len(args) < 1 {
 			t.showWarn("Usage: /connect <provider> [api_key]")

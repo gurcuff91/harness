@@ -2,7 +2,7 @@
 title: The TUI
 section: Using Harness
 order: 100
-summary: Run the interactive terminal UI, its slash commands, keys, shell escape, image paste, thinking levels, the footer and the /info and /context panels.
+summary: Run the interactive terminal UI, its slash commands, keys, shell escape, image paste, thinking levels, the footer and the /info, /context and /queue panels.
 ---
 
 Running `harness` with no subcommand opens the interactive terminal UI. It talks to an in-process server, so everything it does is also available over the [HTTP/SSE server](../frontends/server.md).
@@ -117,6 +117,7 @@ Typing `/` opens the command palette; matches are ranked (name starts with the f
 | `/import <path>` | Import an export as a new session and switch to it. |
 | `/info` | Show a snapshot of the session. |
 | `/context` | Show the context window breakdown. |
+| `/queue` | Show the prompts waiting behind the running turn. |
 | `/connect <provider> [key]` | Connect a provider. See [Connect a provider](../start/connect-a-provider.md). |
 | `/disconnect <provider>` | Disconnect a provider. |
 | `/skill:<name> [text]` | Run a skill. See [Skills](skills.md). |
@@ -138,6 +139,10 @@ $ harness settings set model anthropic/claude-sonnet-4-20250514
 ## /info
 
 `/info` prints a snapshot: harness version, session name and id, model, thinking level, iteration limit, context use, tokens, cache and cost, the usage quota of the session's provider (when the provider reports one), the OS and terminal, connected MCP servers, the schedule count, the sub-agents running (only when there are any), the channels the session listens to, and whether it is busy with queued prompts.
+
+## /queue
+
+`/queue` lists the prompts waiting behind the running turn, the next one first, at most five (the rest are counted). Each entry shows its position, an icon for where it came from (`❯` you, `◷` a schedule, `⇌` anything from outside), the origin, the time it arrived and how long it has waited, and under it the text, up to 500 characters (the rest is counted). A skill or a sub-agent's or colleague's reply shows its short label (`Skill:release`, `subagent:kano reply (12 lines)`), not its body. It is a snapshot: a prompt whose turn has started is no longer queued, and the panel does not update by itself.
 
 ## /context
 

@@ -69,6 +69,10 @@ type SessionInfoResult struct {
 	// Busy and QueueDepth are the live runtime state.
 	Busy       bool `json:"busy"`
 	QueueDepth int  `json:"queue_depth"`
+	// Queue is the prompts waiting behind the running turn, in the order they
+	// will run: full text, display text (when it has one), origin, image count
+	// and arrival time. Always an array.
+	Queue []agent.QueuedPrompt `json:"queue"`
 	// MCPConnected counts the connected MCP servers; ScheduleCount the
 	// schedules owned by this session.
 	MCPConnected  int `json:"mcp_connected"`

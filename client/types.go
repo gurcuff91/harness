@@ -173,6 +173,10 @@ type SessionInfo struct {
 	Busy bool `json:"busy"`
 	// QueueDepth is the number of prompts waiting behind the current turn.
 	QueueDepth int `json:"queue_depth"`
+	// Queue lists them, in the order they will run: full text, display text
+	// (when it has one), origin, image count and arrival time. Always an array;
+	// what to show, and how much of it, is the caller's decision.
+	Queue []QueuedPrompt `json:"queue"`
 	// MCPConnected is the number of MCP servers currently connected.
 	MCPConnected int `json:"mcp_connected"`
 	// ScheduleCount is the number of cron schedules owned by this session
@@ -254,3 +258,6 @@ type ChannelInfo struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
+
+// QueuedPrompt is one prompt waiting behind the running turn (SessionInfo.Queue).
+type QueuedPrompt = types.QueuedPrompt
