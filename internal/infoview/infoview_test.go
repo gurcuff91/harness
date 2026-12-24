@@ -112,3 +112,18 @@ func TestInfoPlainShowsSubagentsRowOnlyWhenAny(t *testing.T) {
 		t.Errorf("subagents must come before the channels:\n%s", out)
 	}
 }
+
+func TestInfoPlainShowsTasksRowOnlyWhenAny(t *testing.T) {
+	in := Info{Version: "v", ID: "abcdefgh", Model: "p/m", Subagents: []string{"s"}, Channels: []client.ChannelInfo{{Type: "slack", ID: "C", Name: "#x"}}}
+	if out := InfoPlain(in, now); strings.Contains(out, "tasks") {
+		t.Errorf("row without tasks:\n%s", out)
+	}
+	in.Tasks = []string{"gnarly-build", "dev-server"}
+	out := InfoPlain(in, now)
+	if !strings.Contains(out, "tasks           gnarly-build, dev-server") {
+		t.Errorf("missing the tasks row:\n%s", out)
+	}
+	if !(strings.Index(out, "subagents") < strings.Index(out, "tasks") && strings.Index(out, "tasks") < strings.Index(out, "slack")) {
+		t.Errorf("tasks go between the subagents and the channels:\n%s", out)
+	}
+}

@@ -3,6 +3,7 @@ package client
 import (
 	"github.com/gurcuff91/harness/agent/store"
 	"github.com/gurcuff91/harness/types"
+	"time"
 )
 
 // This file holds the typed response shapes the client decodes each endpoint
@@ -99,6 +100,9 @@ type Session struct {
 	// Subagents are the names of the sub-agents a live session has running,
 	// in launch order. Empty when none.
 	Subagents []string `json:"subagents,omitempty"`
+	// Tasks are the background tasks (Bash commands run with background:true) a
+	// live session has running, in launch order. Empty when none.
+	Tasks []Task `json:"tasks,omitempty"`
 	// MissingProfiles are bound profiles that are not registered right now:
 	// skipped, their names kept. Empty when none.
 	MissingProfiles []string `json:"missing_profiles,omitempty"`
@@ -261,3 +265,11 @@ type ChannelInfo struct {
 
 // QueuedPrompt is one prompt waiting behind the running turn (SessionInfo.Queue).
 type QueuedPrompt = types.QueuedPrompt
+
+// Task is a background task a live session has running (Session.Tasks).
+type Task struct {
+	Name      string    `json:"name"`
+	PID       int       `json:"pid"`
+	Log       string    `json:"log"`
+	StartedAt time.Time `json:"started_at"`
+}

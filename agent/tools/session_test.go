@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -30,7 +31,7 @@ func TestSessionInfoReturnsExactFieldSet(t *testing.T) {
 
 	wantKeys := []string{
 		"id", "cwd", "name", "model", "thinking", "created_at",
-		"version", "mcp_connected", "schedule_count", "os", "arch", "channels",
+		"version", "mcp_connected", "schedule_count", "os", "arch", "channels", "tasks",
 		"input_tokens", "output_tokens", "cache_read", "cache_write",
 		"cost_usd", "context_usage", "context_window",
 	}
@@ -48,6 +49,18 @@ func TestSessionInfoReturnsExactFieldSet(t *testing.T) {
 	}
 	if len(got) != len(wantKeys) {
 		t.Errorf("got %d keys, want exactly %d: %s", len(got), len(wantKeys), out)
+	}
+}
+
+// tasks is always an array, like channels: the model reads [] as "none running",
+// and null as "unknown".
+func TestSessionInfoTasksIsAlwaysAnArray(t *testing.T) {
+	out, err := SessionInfo(func() SessionInfoSnapshot { return SessionInfoSnapshot{} }).Execute(context.Background(), json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `"tasks": []`) && !strings.Contains(out, `"tasks":[]`) {
+		t.Errorf("an empty snapshot must say \"tasks\": [], got: %s", out)
 	}
 }
 

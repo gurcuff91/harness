@@ -43,3 +43,14 @@ func killProcessGroup(cmd *exec.Cmd) {
 	}
 	_ = exec.Command("taskkill", "/f", "/t", "/pid", strconv.Itoa(cmd.Process.Pid)).Run()
 }
+
+// exitOf reads how a waited command ended. Windows has no signals: a process
+// ended by taskkill (or TerminateProcess) reports exit code 1 or 0xC000013A, so
+// a nonzero code is reported as an exit code, and the supervisor can only take
+// the tree down through Kill.
+func exitOf(cmd *exec.Cmd, waitErr error) TaskExit {
+	if cmd.ProcessState == nil {
+		return TaskExit{Err: waitErr}
+	}
+	return TaskExit{Code: cmd.ProcessState.ExitCode()}
+}

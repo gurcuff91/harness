@@ -34,3 +34,14 @@ func killProcessGroup(cmd *exec.Cmd) {
 	// Negative pid → the process group led by cmd.Process.Pid.
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
+
+// exitOf reads how a waited command ended from its wait status.
+func exitOf(cmd *exec.Cmd, waitErr error) TaskExit {
+	if cmd.ProcessState == nil {
+		return TaskExit{Err: waitErr}
+	}
+	if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return TaskExit{Signaled: true, Signal: ws.Signal().String()}
+	}
+	return TaskExit{Code: cmd.ProcessState.ExitCode()}
+}

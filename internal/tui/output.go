@@ -126,7 +126,7 @@ func (t *TUI) updateInfo() {
 	// The channels get a line of their own above, only while there are any.
 	if t.channelsLine == nil {
 		// a TUI built without the full layout (tests): nothing to update
-	} else if full, short := statusLineTexts(v.subagentNames, v.channelInfos); full != "" {
+	} else if full, short := statusLineTextsWithTasks(v.subagentNames, v.taskNames, v.channelInfos); full != "" {
 		t.channelsLine.SetTexts(ansi.Dimmed(full), ansi.Dimmed(short))
 	} else {
 		t.channelsLine.SetText("")
@@ -413,6 +413,7 @@ type sessionView struct {
 	maxIterations, currTurn, queueCount     int
 	channelInfos                            []client.ChannelInfo
 	subagentNames                           []string
+	taskNames                               []string
 }
 
 // view copies the session state under viewMu (see TUI.viewMu).
@@ -425,6 +426,7 @@ func (t *TUI) view() sessionView {
 		currTurn: t.currTurn, queueCount: t.queueCount,
 		channelInfos:  append([]client.ChannelInfo(nil), t.channelInfos...),
 		subagentNames: append([]string(nil), t.subagentNames...),
+		taskNames:     append([]string(nil), t.taskNames...),
 	}
 }
 
@@ -464,6 +466,39 @@ func (t *TUI) applySubagentEvent(ctx context.Context, evt client.Event) {
 		case "subagent_stop":
 			if i >= 0 {
 				t.subagentNames = slices.Delete(t.subagentNames, i, i+1)
+			}
+		}
+	})
+	t.updateInfo()
+}
+
+// setTasks replaces the list of background tasks with the live ones a session
+// detail reports (a session switch starts from the new session's own).
+func (t *TUI) setTasks(tasks []client.Task) {
+	names := make([]string, 0, len(tasks))
+	for _, tk := range tasks {
+		names = append(names, tk.Name)
+	}
+	t.withView(func() { t.taskNames = names })
+}
+
+// applyTaskEvent applies a task_start (add, if absent) or task_stop (remove) of
+// the stream whose context is ctx; like applySubagentEvent it does nothing when
+// that stream was replaced (checked under viewMu).
+func (t *TUI) applyTaskEvent(ctx context.Context, evt client.Event) {
+	t.withView(func() {
+		if ctx.Err() != nil || evt.Name == "" {
+			return
+		}
+		i := slices.Index(t.taskNames, evt.Name)
+		switch evt.Type {
+		case "task_start":
+			if i < 0 {
+				t.taskNames = append(t.taskNames, evt.Name)
+			}
+		case "task_stop":
+			if i >= 0 {
+				t.taskNames = slices.Delete(t.taskNames, i, i+1)
 			}
 		}
 	})

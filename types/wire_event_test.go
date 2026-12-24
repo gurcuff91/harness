@@ -35,8 +35,10 @@ func TestWireEventOneCasePerEventType(t *testing.T) {
 		EventRetry:                {Event{Attempt: 1, MaxAttempts: 3, Message: "m"}, "retry", []string{"attempt", "max", "error"}},
 		EventSubagentStart:        {Event{Subagent: "scorpion-hero"}, "subagent_start", []string{"name"}},
 		EventSubagentStop:         {Event{Subagent: "scorpion-hero", SubagentResult: SubagentOK}, "subagent_stop", []string{"name", "result"}},
+		EventTaskStart:            {Event{Task: "gnarly-build", TaskPID: 4242, TaskLog: "/tmp/harness-bg-1.log"}, "task_start", []string{"name", "pid", "log"}},
+		EventTaskStop:             {Event{Task: "gnarly-build", TaskResult: TaskExited, TaskExit: 3, TaskLog: "/tmp/harness-bg-1.log"}, "task_stop", []string{"name", "result", "exit", "log"}},
 	}
-	for et := EventTurnStart; et <= EventSubagentStop; et++ {
+	for et := EventTurnStart; et <= EventTaskStop; et++ {
 		tc, ok := cases[et]
 		if !ok {
 			t.Fatalf("event type %d has no case: add it here and to rpc's event table", et)
@@ -93,6 +95,28 @@ func TestSubagentEventsOnTheWire(t *testing.T) {
 		stop, _ := WireEvent(Event{Type: EventSubagentStop, Subagent: "kano-storm", SubagentResult: res})
 		if stop["name"] != "kano-storm" || stop["result"] != res {
 			t.Errorf("stop(%s) = %v", res, stop)
+		}
+	}
+}
+
+// A background task's two events: the start carries its pid and log, the stop how
+// it ended — the exit code only when it ended by itself.
+func TestWireEventTaskStartAndStop(t *testing.T) {
+	start, _ := WireEvent(Event{Type: EventTaskStart, Task: "gnarly-build", TaskPID: 4242, TaskLog: "/tmp/a.log"})
+	if start["name"] != "gnarly-build" || start["pid"] != 4242 || start["log"] != "/tmp/a.log" {
+		t.Errorf("task_start = %v", start)
+	}
+	exited, _ := WireEvent(Event{Type: EventTaskStop, Task: "gnarly-build", TaskResult: TaskExited, TaskExit: 0, TaskLog: "/tmp/a.log"})
+	if exited["result"] != "exited" || exited["exit"] != 0 {
+		t.Errorf("an exit 0 must still carry exit:0 — it is the success: %v", exited)
+	}
+	for _, res := range []string{TaskKilled, TaskCancelled} {
+		stop, _ := WireEvent(Event{Type: EventTaskStop, Task: "x", TaskResult: res, TaskLog: "/tmp/a.log"})
+		if stop["result"] != res {
+			t.Errorf("result = %v, want %s", stop["result"], res)
+		}
+		if _, has := stop["exit"]; has {
+			t.Errorf("%s has no exit code: %v", res, stop)
 		}
 	}
 }

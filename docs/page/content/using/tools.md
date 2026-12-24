@@ -11,7 +11,7 @@ The agent acts through tools. A session has the built-ins below; some appear onl
 
 | Tool | Available | Purpose |
 | --- | --- | --- |
-| `Bash` | always | Run a shell command. Default timeout 30 s (`timeout` in seconds to raise it). `background: true` runs it detached and returns the PID and a log path; background processes have no timeout. |
+| `Bash` | always | Run a shell command. Default timeout 30 s (`timeout` in seconds to raise it). `background: true` starts a [background task](#background-tasks): it returns at once with a name, the PID and a log path, and you are told when it ends. |
 | `Read` | always | Read a text file (`offset` and `limit` select lines, 0-based) or an image (jpg, png, gif, webp), which is attached to the conversation. |
 | `Write` | always | Create or overwrite a file; creates parent directories. |
 | `Edit` | always | Exact text replacement: `old_text` must match one unique region. A single `old_text`/`new_text`, or an `edits` array applied against the original file (edits must not overlap). |
@@ -62,3 +62,13 @@ Images read with `Read` are limited in size (about 7.5 MB per file).
 ## Tool icons in the TUI
 
 Each built-in has its own icon in the history; colleague tools use `⚇`, tools of an input channel use `⌁`, and MCP and other external tools use a generic gear.
+
+## Background tasks
+
+`Bash` with `background: true` does not wait. It starts the command detached (its own process session, stdin from nothing, stdout and stderr to a temp file) and returns at once with a **name** (generated, like `gnarly-build`), the **PID** and the **log path**. The model keeps working.
+
+- **When it ends by itself** the model gets one new prompt: `<task name="gnarly-build" exit="0" log="/tmp/harness-bg-1234.log">`. `exit="0"` is success and anything else a failure; the output is in the log (the notice never carries it). The TUI shows that prompt as one line, `⇌ task:gnarly-build exit 0 (12s)`, or `exit 3 (failed)`.
+- **Stopping one:** `kill <PID>`. Harness supervises the process, so when a signal ends it the whole tree it started goes too (a `kill` used to stop only the shell). A task a signal ended sends **no** prompt: the model knows what it did, and a prompt costs a turn. `SessionInfo` lists the tasks still running, with their PIDs and logs.
+- **What ends them:** they live as long as the session. Closing the session, the agent or the TUI kills them with their trees. The turn's Stop does **not**: like sub-agents, a task outlives the turn that started it. A `kill -9` of harness itself cannot be cleaned up and leaves them running.
+- **Limits:** up to 20 at once per session, no timeout. A command that ends on its own and leaves a process running (a server it started) leaves it running: only a death by signal takes the tree.
+- **Where you see them:** a `tasks [a, b]` line under the sub-agents line, `/info`, the session detail (`tasks`: name, PID, log, start time) and the `task_start` / `task_stop` events.

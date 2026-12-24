@@ -106,8 +106,9 @@ func TestEveryWireEventIsDocumented(t *testing.T) {
 		docs[d.Type] = d
 	}
 	seen := map[string]bool{}
-	for et := types.EventTurnStart; et <= types.EventSubagentStop; et++ {
-		e := types.Event{Type: et, Output: "o", Details: map[string]any{"a": 1}, Images: []types.ImageRef{{}}, Subagent: "scorpion-hero", SubagentResult: types.SubagentOK}
+	for et := types.EventTurnStart; et <= types.EventTaskStop; et++ {
+		e := types.Event{Type: et, Output: "o", Details: map[string]any{"a": 1}, Images: []types.ImageRef{{}}, Subagent: "scorpion-hero", SubagentResult: types.SubagentOK,
+			Task: "gnarly-build", TaskPID: 4242, TaskLog: "/tmp/harness-bg-1.log", TaskResult: types.TaskExited}
 		p, ok := types.WireEvent(e)
 		if !ok {
 			continue

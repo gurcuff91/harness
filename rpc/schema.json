@@ -1676,6 +1676,12 @@
           },
           "type": "array"
         },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/Task"
+          },
+          "type": "array"
+        },
         "thinking": {
           "type": "string"
         }
@@ -2330,6 +2336,30 @@
       ],
       "type": "object"
     },
+    "Task": {
+      "properties": {
+        "log": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "started_at": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "log",
+        "name",
+        "pid",
+        "started_at"
+      ],
+      "type": "object"
+    },
     "ThinkingPart": {
       "properties": {
         "content": {
@@ -2963,6 +2993,71 @@
         "type": "object"
       },
       "type": "subagent_stop"
+    },
+    {
+      "doc": "A Bash command was launched in the background (a task). Its name is generated; log is the temp file that receives its output.",
+      "payload": {
+        "properties": {
+          "log": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "task_start"
+          }
+        },
+        "required": [
+          "log",
+          "name",
+          "pid",
+          "session_id",
+          "type"
+        ],
+        "type": "object"
+      },
+      "type": "task_start"
+    },
+    {
+      "doc": "A background task ended. Always emitted. result is exited (it ended by itself: exit is its code, 0 = success), killed (a signal ended it) or cancelled (its session closed and it was stopped); exit is present only for exited. The model is told with a prompt only for exited.",
+      "payload": {
+        "properties": {
+          "exit": {
+            "type": "integer"
+          },
+          "log": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "task_stop"
+          }
+        },
+        "required": [
+          "log",
+          "name",
+          "result",
+          "session_id",
+          "type"
+        ],
+        "type": "object"
+      },
+      "type": "task_stop"
     },
     {
       "doc": "A transient network failure is being retried.",

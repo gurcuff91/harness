@@ -21,11 +21,30 @@ type bashInput struct {
 	Background bool   `json:"background,omitempty"`
 }
 
+// BackgroundTask is a command Bash launched with background:true, as the owner
+// of the launcher (a session) knows it.
+type BackgroundTask struct {
+	Name string
+	PID  int
+	Log  string
+}
+
+// TaskLauncher starts command as a background task and returns it at once. A
+// session provides one so it can supervise the process, tell its frontends and
+// the model when it ends, and stop it when the session closes.
+type TaskLauncher func(command string) (BackgroundTask, error)
+
 // Bash returns the Bash tool. cwd is the session's logical working directory —
 // the command runs with it as its process working directory (cmd.Dir), so a
 // relative path a command references (e.g. `cat file.txt`) resolves against
-// the session's cwd, not the hosting OS process's real one.
-func Bash(cwd string) Tool {
+// the session's cwd, not the hosting OS process's real one. A command run with
+// background:true is detached and returns its PID and log at once, and nobody
+// is told when it ends; BashWithTasks is the same tool with that supervised.
+func Bash(cwd string) Tool { return BashWithTasks(cwd, nil) }
+
+// BashWithTasks is Bash with background commands handed to launch: they become
+// tasks the caller supervises (see TaskLauncher). With a nil launch it is Bash.
+func BashWithTasks(cwd string, launch TaskLauncher) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        "Bash",
@@ -43,7 +62,7 @@ func Bash(cwd string) Tool {
 		},
 		"background": {
 			"type": "boolean",
-			"description": "Run a long-lived process detached: returns at once with the PID and a log path (read the log for progress, stop it with kill <pid>). No timeout applies."
+			"description": "Run it as a background task: returns at once with its name, PID and a log path; you are told when it ends (see \"Background tasks\" in your instructions). No timeout applies."
 		}
 	},
 	"required": [
@@ -60,6 +79,13 @@ func Bash(cwd string) Tool {
 				return err.Error(), err
 			}
 			if args.Background {
+				if launch != nil {
+					task, err := launch(args.Command)
+					if err != nil {
+						return fmt.Sprintf("Error starting the background task: %v", err), err
+					}
+					return fmt.Sprintf("Started task %s.\n  PID: %d\n  Log: %s", task.Name, task.PID, task.Log), nil
+				}
 				return runBashBackground(cwd, args.Command)
 			}
 

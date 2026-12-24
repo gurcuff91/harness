@@ -53,7 +53,9 @@ func TestBuiltinToolTextKeepsWhatAModelNeeds(t *testing.T) {
 	bash := Bash(t.TempDir())
 	bp := paramDescriptions(t, bash)
 	need("Bash", "description", bash.Def.Description, "Do NOT use it to read, write or edit files", "use Fetch", "truncated to the last 2000 lines or 50KB", "temp file")
-	need("Bash", "background", bp["background"], "detached", "PID", "log", "kill", "No timeout")
+	// How a task ends and how to stop it is said ONCE, in the "Background tasks"
+	// section; the parameter says what it returns and points there.
+	need("Bash", "background", bp["background"], "background task", "name", "PID", "log", "you are told when it ends", "Background tasks", "No timeout")
 	need("Bash", "timeout", bp["timeout"], "default 30", "Ignored with background")
 
 	edit := Edit(t.TempDir())

@@ -192,3 +192,27 @@ func TestRawIsNotReEncoded(t *testing.T) {
 		t.Errorf("re-encode unexpectedly kept is_error: %s", reEncoded)
 	}
 }
+
+// task_stop: exit 0 is the SUCCESS and must be readable as present; a killed or
+// cancelled task has no exit at all.
+func TestTaskEventsDecodeWithExitZeroDistinctFromAbsent(t *testing.T) {
+	var ok, killed, start Event
+	if err := json.Unmarshal([]byte(`{"type":"task_stop","name":"a-b","result":"exited","exit":0,"log":"/tmp/x.log"}`), &ok); err != nil {
+		t.Fatal(err)
+	}
+	if ok.Exit == nil || *ok.Exit != 0 || ok.Result != "exited" || ok.Name != "a-b" || ok.Log != "/tmp/x.log" {
+		t.Errorf("exited 0 = %+v (exit %v)", ok, ok.Exit)
+	}
+	if err := json.Unmarshal([]byte(`{"type":"task_stop","name":"a-b","result":"killed","log":"/tmp/x.log"}`), &killed); err != nil {
+		t.Fatal(err)
+	}
+	if killed.Exit != nil {
+		t.Errorf("a killed task has no exit, got %d", *killed.Exit)
+	}
+	if err := json.Unmarshal([]byte(`{"type":"task_start","name":"a-b","pid":4242,"log":"/tmp/x.log"}`), &start); err != nil {
+		t.Fatal(err)
+	}
+	if start.PID != 4242 || start.Name != "a-b" || start.Log != "/tmp/x.log" {
+		t.Errorf("task_start = %+v", start)
+	}
+}

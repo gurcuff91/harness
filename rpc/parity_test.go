@@ -53,6 +53,7 @@ func TestEveryAgentAndSessionMethodIsDecided(t *testing.T) {
 		"IsBusy":          "in session/info (busy)",
 		"FollowUpCount":   "in session/info (queue_depth)",
 		"QueuedPrompts":   "in session/info (queue)",
+		"Tasks":           "in the session detail (tasks)",
 		"Skills":          "listed in the system prompt; read through session/exec_command skill:<name>",
 		"ModelMeta":       "the model catalog is admin/providers/model",
 		"Model":           "in the session detail",

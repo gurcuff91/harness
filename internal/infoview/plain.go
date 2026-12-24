@@ -28,7 +28,9 @@ type Info struct {
 	Stats         types.SessionStats
 	Channels      []client.ChannelInfo
 	// Subagents are the names of the sub-agents running now (a row only when any).
-	Subagents     []string
+	Subagents []string
+	// Tasks are the names of the background tasks running now (a row only when any).
+	Tasks         []string
 	Busy          bool
 	QueueDepth    int
 	MCPConnected  int
@@ -92,6 +94,9 @@ func InfoPlain(in Info, now time.Time) string {
 	b.WriteString(row("schedules", fmt.Sprintf("%d", in.ScheduleCount)))
 	if len(in.Subagents) > 0 {
 		b.WriteString(row("subagents", strings.Join(in.Subagents, ", ")))
+	}
+	if len(in.Tasks) > 0 {
+		b.WriteString(row("tasks", strings.Join(in.Tasks, ", ")))
 	}
 	for _, g := range ChannelGroups(in.Channels) {
 		b.WriteString(row(g.Type, strings.Join(g.Names, ", ")))

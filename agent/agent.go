@@ -624,6 +624,7 @@ func (a *Agent) Close() error {
 		a.sessMu.Unlock()
 		for _, s := range live {
 			s.shutdownSubagents() // no sub-agent may outlive the agent's stores
+			s.shutdownTasks()     // nor a background task its agent
 			s.closeChannels()
 		}
 		if a.mcpManager != nil {
@@ -1332,7 +1333,11 @@ func (a *Agent) buildSessionTools(sessionID, cwd string, sessRef **Session, res 
 	// (resolvePath for Read/Write/Edit, cmd.Dir for Bash), not the hosting OS
 	// process's real working directory.
 	if a.isToolAllowed(tools.ToolBash) {
-		reg.Register(tools.Bash(cwd))
+		reg.Register(tools.BashWithTasks(cwd, func(command string) (tools.BackgroundTask, error) {
+			// (*sessRef) is non-nil by the time a tool can run.
+			t, err := (*sessRef).launchTask(command)
+			return tools.BackgroundTask{Name: t.Name, PID: t.PID, Log: t.Log}, err
+		}))
 	}
 	if a.isToolAllowed(tools.ToolRead) {
 		reg.Register(tools.ReadFile(cwd))
@@ -1472,6 +1477,7 @@ func (a *Agent) buildSessionTools(sessionID, cwd string, sessRef **Session, res 
 				Arch:          runtime.GOARCH,
 				Terminal:      a.opts.Terminal,
 				Channels:      sessionChannelInfos(sess.Channels()),
+				Tasks:         sessionTaskInfos(sess.Tasks()),
 
 				InputTokens:   stats.InputTokens,
 				OutputTokens:  stats.OutputTokens,
@@ -1597,6 +1603,12 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 		b.WriteString(subagentSection)
 	}
 
+	// Gated on Bash being allowed: a task is what Bash's background mode makes. The
+	// section says how the end of one ARRIVES; the tool's own text says how to start.
+	if a.isToolAllowed(tools.ToolBash) {
+		b.WriteString(tasksSection)
+	}
+
 	b.WriteString(fmt.Sprintf("\n\n## Working Directory\n\n%s\n\nPrefer absolute paths when reading, writing, or editing files, and when running Bash commands that touch specific files. Relative paths resolve against this working directory, but an absolute path is unambiguous.\n", cwd))
 
 	if res.AgentsMD != "" {
@@ -1629,6 +1641,16 @@ func defaultSessionName(t time.Time) string {
 }
 
 // isDefaultSessionName returns true if the name matches the auto-generated date format.
+
+// sessionTaskInfos converts the live background tasks for SessionInfo (always a
+// non-nil slice, so the tool reports [] rather than null).
+func sessionTaskInfos(ts []Task) []tools.SessionTaskInfo {
+	out := make([]tools.SessionTaskInfo, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, tools.SessionTaskInfo{Name: t.Name, PID: t.PID, Log: t.Log})
+	}
+	return out
+}
 
 // sessionChannelInfos converts the session's channels for SessionInfo (always
 // a non-nil slice, so the tool reports [] rather than null).

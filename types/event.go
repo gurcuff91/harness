@@ -52,6 +52,17 @@ const (
 	// ── Sub-agents ─────────────────────────────────────────────────────────
 	EventSubagentStart // a sub-agent was launched by the Subagent tool (Subagent = its name)
 	EventSubagentStop  // a sub-agent ended (Subagent = its name, SubagentResult = how); always emitted
+
+	// ── Background tasks ───────────────────────────────────────────────────
+	EventTaskStart // a Bash command was launched in the background (Task = its name, TaskPID, TaskLog)
+	EventTaskStop  // a background task ended (Task = its name, TaskResult = how, TaskExit = its code); always emitted
+)
+
+// Background task results (Event.TaskResult of an EventTaskStop).
+const (
+	TaskExited    = "exited"    // it ended by itself; TaskExit is its exit code (0 = success)
+	TaskKilled    = "killed"    // a signal ended it (a `kill`, the system); TaskExit is meaningless
+	TaskCancelled = "cancelled" // its session (or its agent, or the TUI) closed and it was stopped
 )
 
 // Sub-agent results (Event.SubagentResult of an EventSubagentStop).
@@ -118,8 +129,17 @@ type Event struct {
 	// SubagentError or SubagentCancelled) and is set on the Stop only.
 	Subagent       string
 	SubagentResult string
-	Summary        string // compaction summary (EventCompactEnd)
-	Origin         string // prompt source for EventReceivedPrompt/EventFollowUpStart ("user", "slack:C1", "colleague:x", …)
+	// Task is the generated name of the background task an EventTaskStart/Stop
+	// is about; TaskPID and TaskLog (the temp file with its output) are set on
+	// both; TaskResult (TaskExited, TaskKilled, TaskCancelled) and TaskExit (its
+	// exit code, meaningful only for TaskExited) on the Stop only.
+	Task       string
+	TaskPID    int
+	TaskLog    string
+	TaskResult string
+	TaskExit   int
+	Summary    string // compaction summary (EventCompactEnd)
+	Origin     string // prompt source for EventReceivedPrompt/EventFollowUpStart ("user", "slack:C1", "colleague:x", …)
 	// MessageIndex is the absolute index of the user message a
 	// EventReceivedPrompt/EventFollowUpStart echoes — already stored when the
 	// event fires, so clients can fetch it (or its images) immediately.

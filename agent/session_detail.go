@@ -30,6 +30,11 @@ type SessionDetail struct {
 	// session). It is the state a frontend that connects late starts from; the
 	// subagent_start / subagent_stop events keep it up to date afterwards.
 	Subagents []string `json:"subagents,omitempty"`
+	// Tasks are the background tasks (Bash commands run with background:true)
+	// the live session has running right now, in launch order. Omitted when
+	// none (and for a persisted session). The task_start / task_stop events keep
+	// it up to date afterwards.
+	Tasks []Task `json:"tasks,omitempty"`
 }
 
 // Detail is the session's detail. Like Meta() it is lock-free: safe to call
@@ -42,5 +47,6 @@ func (s *Session) Detail() SessionDetail {
 		MissingProfiles: s.MissingProfiles(),
 		Channels:        s.Channels(),
 		Subagents:       s.Subagents(),
+		Tasks:           s.tasks.detail(),
 	}
 }

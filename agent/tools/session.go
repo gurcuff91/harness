@@ -46,6 +46,9 @@ type SessionInfoSnapshot struct {
 	Arch          string               `json:"arch"`
 	Terminal      string               `json:"terminal,omitempty"`
 	Channels      []SessionChannelInfo `json:"channels"`
+	// Tasks are the background tasks (Bash with background:true) still running:
+	// what to kill, and where each one's output is. Always an array.
+	Tasks []SessionTaskInfo `json:"tasks"`
 
 	// Usage — accumulated over the session's lifetime. Exposing this to the
 	// model is a deliberate reversal of an earlier, stricter convention
@@ -60,6 +63,13 @@ type SessionInfoSnapshot struct {
 	CostUSD       float64 `json:"cost_usd"`
 	ContextUsage  float64 `json:"context_usage"`
 	ContextWindow int     `json:"context_window"`
+}
+
+// SessionTaskInfo is one background task in the SessionInfo snapshot.
+type SessionTaskInfo struct {
+	Name string `json:"name"`
+	PID  int    `json:"pid"`
+	Log  string `json:"log"`
 }
 
 // SessionChannelInfo is one conversation the session listens to.
@@ -80,7 +90,7 @@ func SessionInfo(provider SessionInfoProvider) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        ToolSessionInfo,
-			Description: "This session's own snapshot: id, name, working directory, model, thinking level, harness version, OS and architecture, terminal, MCP servers, schedules, the conversations it listens to, and token, cost and context usage.",
+			Description: "This session's own snapshot: id, name, working directory, model, thinking level, harness version, OS and architecture, terminal, MCP servers, schedules, the background tasks still running (name, PID, log), the conversations it listens to, and token, cost and context usage.",
 			InputSchema: json.RawMessage(`{
 	"type": "object",
 	"properties": {}
@@ -88,6 +98,9 @@ func SessionInfo(provider SessionInfoProvider) Tool {
 		},
 		Execute: func(ctx context.Context, input json.RawMessage) (string, error) {
 			snap := provider()
+			if snap.Tasks == nil {
+				snap.Tasks = []SessionTaskInfo{} // [] means "none running"; null would read as "unknown"
+			}
 			out, err := json.MarshalIndent(snap, "", "  ")
 			if err != nil {
 				return "", fmt.Errorf("marshal session info: %w", err)

@@ -29,3 +29,12 @@ func killProcessGroup(cmd *exec.Cmd) {
 	}
 	_ = cmd.Process.Kill()
 }
+
+// exitOf: only reached if StartBackground ever started a process, which setDetached
+// refuses on these platforms.
+func exitOf(cmd *exec.Cmd, waitErr error) TaskExit {
+	if cmd.ProcessState == nil {
+		return TaskExit{Err: waitErr}
+	}
+	return TaskExit{Code: cmd.ProcessState.ExitCode()}
+}

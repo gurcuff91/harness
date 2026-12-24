@@ -71,6 +71,13 @@ func WireEvent(e Event) (map[string]any, bool) {
 		payload = map[string]any{"type": "subagent_start", "name": e.Subagent}
 	case EventSubagentStop:
 		payload = map[string]any{"type": "subagent_stop", "name": e.Subagent, "result": e.SubagentResult}
+	case EventTaskStart:
+		payload = map[string]any{"type": "task_start", "name": e.Task, "pid": e.TaskPID, "log": e.TaskLog}
+	case EventTaskStop:
+		payload = map[string]any{"type": "task_stop", "name": e.Task, "result": e.TaskResult, "log": e.TaskLog}
+		if e.TaskResult == TaskExited {
+			payload["exit"] = e.TaskExit // 0 is the success: it must be there
+		}
 	case EventRetry:
 		// A transient network failure (dead/stalled connection, 502/503/504)
 		// is being retried on a new connection — non-fatal, for display.

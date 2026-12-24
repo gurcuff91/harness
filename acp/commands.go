@@ -189,7 +189,7 @@ func formatInfoPlain(info *client.SessionInfo, quota *types.Quota, qerr error, n
 	sess := info.Session
 	return infoview.InfoPlain(infoview.Info{
 		Version: info.Version, ID: sess.ID, Name: sess.Name, Model: sess.Model, Thinking: sess.Thinking,
-		MaxIterations: sess.MaxIterations, Stats: sess.Stats, Channels: sess.Channels, Subagents: sess.Subagents,
+		MaxIterations: sess.MaxIterations, Stats: sess.Stats, Channels: sess.Channels, Subagents: sess.Subagents, Tasks: taskNames(sess.Tasks),
 		Busy: info.Busy, QueueDepth: info.QueueDepth, MCPConnected: info.MCPConnected,
 		ScheduleCount: info.ScheduleCount, OS: info.OS, Arch: info.Arch,
 		Quota: quota, QuotaErr: qerr,
@@ -206,4 +206,13 @@ func formatContextPlain(bd *client.ContextBreakdown) string {
 		EstimatedTotal: bd.EstimatedTotal, LastRealTotal: bd.LastRealTotal,
 		ContextWindow: bd.ContextWindow, FreeSpace: bd.FreeSpace,
 	})
+}
+
+// taskNames is the names of the background tasks a session detail lists.
+func taskNames(tasks []client.Task) []string {
+	out := make([]string, 0, len(tasks))
+	for _, t := range tasks {
+		out = append(out, t.Name)
+	}
+	return out
 }

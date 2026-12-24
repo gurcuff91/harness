@@ -284,6 +284,9 @@ func (t *TUI) consumeEvents(ctx context.Context, events <-chan client.Event) {
 			case "subagent_start", "subagent_stop":
 				t.applySubagentEvent(ctx, evt)
 
+			case "task_start", "task_stop":
+				t.applyTaskEvent(ctx, evt)
+
 			case "received_prompt":
 				// The backend received an immediate (non-queued) prompt — echo it with
 				// the icon for its origin. This is the single echo path for prompts

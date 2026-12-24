@@ -1080,6 +1080,7 @@ Copies a session at this instant into a new one and starts sending its events.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/import`
@@ -1115,6 +1116,7 @@ Imports a session export (a file path or the JSONL content) as a NEW session.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/info`
@@ -1197,6 +1199,7 @@ Creates a session and starts sending its events.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/prompt`
@@ -1250,6 +1253,7 @@ Renames the session and answers its detail.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/reset`
@@ -1297,6 +1301,7 @@ Reopens a stored session (or returns the open one) and starts sending its events
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/set_max_iterations`
@@ -1330,6 +1335,7 @@ Sets the session's per-turn iteration budget (1-1000) and answers its detail.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/stop`
@@ -1375,6 +1381,7 @@ Switches the session's model (provider/model) and answers its detail.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/switch_thinking`
@@ -1408,6 +1415,7 @@ Switches the session's thinking level and answers its detail.
 | `reset_count` | integer (optional) |  |
 | `stats` | `SessionStats` |  |
 | `subagents` | array of string (optional) |  |
+| `tasks` | array of `Task` (optional) |  |
 | `thinking` | string |  |
 
 #### `session/sysprompt`
@@ -1773,6 +1781,35 @@ A sub-agent ended. Always emitted, before its answer reaches the parent; result 
 | `result` | string |  |
 | `session_id` | string |  |
 | `type` | `subagent_stop` |  |
+
+### `task_start`
+
+A Bash command was launched in the background (a task). Its name is generated; log is the temp file that receives its output.
+
+**Fields:**
+
+| Field | Type | Description |
+|---|---|---|
+| `log` | string |  |
+| `name` | string |  |
+| `pid` | integer |  |
+| `session_id` | string |  |
+| `type` | `task_start` |  |
+
+### `task_stop`
+
+A background task ended. Always emitted. result is exited (it ended by itself: exit is its code, 0 = success), killed (a signal ended it) or cancelled (its session closed and it was stopped); exit is present only for exited. The model is told with a prompt only for exited.
+
+**Fields:**
+
+| Field | Type | Description |
+|---|---|---|
+| `exit` | integer (optional) |  |
+| `log` | string |  |
+| `name` | string |  |
+| `result` | string |  |
+| `session_id` | string |  |
+| `type` | `task_stop` |  |
 
 ### `retry`
 

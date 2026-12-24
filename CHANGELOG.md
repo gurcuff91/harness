@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.143.0] - 2026-12-24
+
+### Added — background tasks: the model is told when a background command ends
+`Bash` with `background: true` used to return a PID and a log path and nothing else, so a model that needed the result had to watch the log or, in practice, block a foreground `Bash` with a `sleep` or a polling loop. It is now a **task**, modeled on sub-agents:
+- It returns at once with a generated **name** (`gnarly-build`), the PID and the log. When it **ends by itself** the model gets one prompt, `<task name="…" exit="0" log="…">` (`exit="0"` is success, anything else a failure; the notice never carries the output, so nothing a process prints can leave its envelope). People see it as one line, `⇌ task:gnarly-build exit 0 (12s)` or `exit 3 (failed)`, through `display_text`.
+- **Harness supervises the process**, so `kill <pid>` now takes the WHOLE tree it started (measured before: it killed only the shell and left its children running). A task a signal ended sends **no prompt** — the model knows what it did and a prompt costs a turn; the frontends still get `task_stop` (`killed`). A command that exits by itself and leaves a server running leaves it running.
+- Tasks live as long as the **session**: `Stop` of a turn leaves them, closing the session, the agent or the TUI kills them with their trees (`task_stop`, `cancelled`). A `kill -9` of harness itself cannot be cleaned up. Up to **20** at once per session.
+- **Everywhere sub-agents are:** `task_start` / `task_stop` events (HTTP SSE, RPC, `client.Event`: `Name`, `PID`, `Log`, `Result`, `Exit`), `SessionDetail.Tasks` (`session/info`, create/resume/fork, `client.Session.Tasks`), a `tasks [a, b]` line in the TUI under the sub-agents line, a `tasks` row in `/info` (TUI and ACP), and the `SessionInfo` tool lists them with PID and log.
+- A `## Background tasks` section in the system prompt (only when `Bash` is allowed) explains the notice and that nobody should wait, sleep or poll; the `Bash` tool's `background` parameter says what it returns and points to it.
+- **Behavior change:** background commands used to survive the session that started them. They now die with it. A command meant to outlive the session must be started another way (`nohup … &`, `setsid`).
+
+**Measured** (tasks judged by their effect: a file's content, what is alive, what the final answer says; 4 runs per cell, claude-haiku-5-5 and MiniMax-M2.7, before and after):
+
+| task | haiku before | after | MiniMax before | after |
+|---|---|---|---|---|
+| wait for a 35 s build and report its file | 3/4 | 4/4 | 4/4 | 4/4 |
+| two builds in parallel, report both | 4/4 | 4/4 | 4/4 | 4/4 |
+| stop a task and everything it started | 4/4 | 4/4 | 4/4 | 4/4 |
+| report an exit code | 4/4 | 4/4 | 4/4 | 4/4 |
+| **foreground `Bash` blocked >5 s to wait, per run** | 0.8 / 1.0 / 1.2 | **0.0 / 0.0 / 0.0** | 1.0 / 1.0 / 1.0 | **0.0 / 0.5 / 0.0** |
+
+The last row is the point: before, every run blocked a foreground command waiting for the background one; after, they end the turn and the notice arrives. Limits: small samples, two models. The first exit-code task could be passed by guessing (the code was in the prompt) so it was redone with a code the command computes — Haiku 7/8 after (the one miss was my shell script's octal bug, not the model), MiniMax 8/8 before; the rest of that rerun was lost to two requests that hung at the provider.
+
 ## [0.142.0] - 2026-12-18
 
 ### Added — see the prompts waiting in a session

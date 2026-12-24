@@ -85,6 +85,14 @@ type Event struct {
 	Name   string `json:"name,omitempty"`
 	Result string `json:"result,omitempty"`
 
+	// Background tasks — task_start / task_stop reuse Name and Result. PID and Log
+	// are on both (the temp file that receives the task's output); Exit is the
+	// exit code of a task whose Result is "exited" (a pointer: 0 is the success
+	// and must not read as absent), nil for killed and cancelled.
+	PID  int    `json:"pid,omitempty"`
+	Log  string `json:"log,omitempty"`
+	Exit *int   `json:"exit,omitempty"`
+
 	// Raw is the original "data:" JSON payload for this event, verbatim. It is
 	// NOT re-encoded (json:"-"), so it exactly preserves what the server sent —
 	// used by the CLI's json / json-stream output modes to pass events through

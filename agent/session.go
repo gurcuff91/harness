@@ -229,6 +229,9 @@ type Session struct {
 	lifeCancel context.CancelFunc
 	closed     bool
 	subs       subagentSet
+	// tasks is the registry of live background tasks (session_tasks.go): Bash
+	// commands run with background:true, killed when the session closes.
+	tasks taskSet
 }
 
 type followUp struct {
@@ -1933,6 +1936,7 @@ func (s *Session) Meta() store.SessionMeta {
 // agent, the watchers are closed, the store is closed.
 func (s *Session) Close() error {
 	s.shutdownSubagents()
+	s.shutdownTasks()
 	s.closeChannels()
 	if s.agent != nil {
 		s.agent.unregisterSession(s.id)

@@ -87,6 +87,7 @@ func (t *TUI) cmdFork() {
 
 	// Switch TUI state to the fork.
 	t.switchView(fork.ID, fork.Model, fork.Thinking, fork.MaxIterations, fork.Channels, fork.Subagents) // a fork listens to nothing and runs no sub-agents
+	t.setTasks(fork.Tasks)
 	t.setSessionName(fork.Name)
 	t.refreshSubscriptionFlag()
 	t.loadStatsFromSession(fork)
@@ -278,10 +279,20 @@ func subagentsLabel(names []string) (full, short string) {
 // and short forms: the sub-agents first, then the channels, two spaces apart.
 // "" when there is nothing to show (the line then does not exist).
 func statusLineTexts(names []string, chs []client.ChannelInfo) (full, short string) {
+	return statusLineTextsWithTasks(names, nil, chs)
+}
+
+// statusLineTextsWithTasks is statusLineTexts with the background tasks between
+// the sub-agents and the channels: `subagents [a]  tasks [build]  channels […]`.
+func statusLineTextsWithTasks(names, tasks []string, chs []client.ChannelInfo) (full, short string) {
 	var fulls, shorts []string
 	if f, s := subagentsLabel(names); f != "" {
 		fulls = append(fulls, "subagents "+f)
 		shorts = append(shorts, "subagents "+s)
+	}
+	if f, s := subagentsLabel(tasks); f != "" { // the same "[a, b]" / "[2]" form
+		fulls = append(fulls, "tasks "+f)
+		shorts = append(shorts, "tasks "+s)
 	}
 	if f, s := channelsLabel(chs); f != "" {
 		fulls = append(fulls, "channels "+f)
@@ -711,6 +722,9 @@ func (t *TUI) showInfo() {
 	if len(sess.Subagents) > 0 {
 		b.WriteString(mut("subagents", strings.Join(sess.Subagents, ", ")))
 	}
+	if len(sess.Tasks) > 0 {
+		b.WriteString(mut("tasks", taskNamesLine(sess.Tasks)))
+	}
 	for _, g := range infoview.ChannelGroups(sess.Channels) {
 		b.WriteString(mut(g.Type, strings.Join(g.Names, ", ")))
 	}
@@ -888,4 +902,13 @@ func expandPath(p string) string {
 		}
 	}
 	return filepath.Clean(p)
+}
+
+// taskNamesLine is the /info row of the background tasks: their names.
+func taskNamesLine(tasks []client.Task) string {
+	names := make([]string, 0, len(tasks))
+	for _, t := range tasks {
+		names = append(names, t.Name)
+	}
+	return strings.Join(names, ", ")
 }
