@@ -1798,7 +1798,7 @@ A Bash command was launched in the background (a task). Its name is generated; l
 
 ### `task_stop`
 
-A background task ended. Always emitted. result is exited (it ended by itself: exit is its code, 0 = success), killed (a signal ended it) or cancelled (its session closed and it was stopped); exit is present only for exited. The model is told with a prompt only for exited.
+A background task ended. Always emitted. result is exited (it ended by itself: exit is its code, 0 = success), killed (a signal ended it) or cancelled (its session closed and it was stopped); exit is present only for exited. The model is told with a prompt for exited and for a killed it did not cause itself; not for cancelled, nor for its own kill.
 
 **Fields:**
 

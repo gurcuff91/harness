@@ -131,7 +131,7 @@ Every SSE `data:` line is a JSON object with a `type`:
 | `error` | A failure (`message`, optional `details`). |
 | `max_iterations_reached` | The iteration budget ran out (`max_iterations`). |
 | `subagent_start`, `subagent_stop` | A sub-agent was launched or ended (`name`; `result` on the stop is `ok`, `error` or `cancelled`). The stop always arrives, before the answer reaches the session as a prompt with origin `subagent:<name>`. |
-| `task_start`, `task_stop` | A Bash command launched with `background: true` started or ended: `name`, `pid` and `log` on the start; `name`, `result` and `log` on the stop. `result` is `exited` (it ended by itself; `exit` is its code, `0` = success), `killed` (a signal ended it) or `cancelled` (its session closed). Only `exited` is followed by a prompt to the model, with origin `task:<name>`. |
+| `task_start`, `task_stop` | A Bash command launched with `background: true` started or ended: `name`, `pid` and `log` on the start; `name`, `result` and `log` on the stop. `result` is `exited` (it ended by itself; `exit` is its code, `0` = success), `killed` (a signal ended it) or `cancelled` (its session closed). `exited` and a `killed` the model did not cause are followed by a prompt to the model, with origin `task:<name>`; `cancelled` and the model's own `kill` are not. |
 | `compact_start`, `compact_end` | Compaction started or finished (`summary`). |
 | `stop` | The turn was stopped by the user; not an error. |
 

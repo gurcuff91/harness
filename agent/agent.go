@@ -1333,11 +1333,11 @@ func (a *Agent) buildSessionTools(sessionID, cwd string, sessRef **Session, res 
 	// (resolvePath for Read/Write/Edit, cmd.Dir for Bash), not the hosting OS
 	// process's real working directory.
 	if a.isToolAllowed(tools.ToolBash) {
-		reg.Register(tools.BashWithTasks(cwd, func(command string) (tools.BackgroundTask, error) {
+		reg.Register(tools.BashObserved(cwd, func(name, command string) (tools.BackgroundTask, error) {
 			// (*sessRef) is non-nil by the time a tool can run.
-			t, err := (*sessRef).launchTask(command)
+			t, err := (*sessRef).launchTaskNamed(name, command)
 			return tools.BackgroundTask{Name: t.Name, PID: t.PID, Log: t.Log}, err
-		}))
+		}, func(command string) { (*sessRef).noteBashCommand(command) }))
 	}
 	if a.isToolAllowed(tools.ToolRead) {
 		reg.Register(tools.ReadFile(cwd))

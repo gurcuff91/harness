@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
+	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // TaskExit is how a background process ended.
@@ -108,4 +111,88 @@ func (p *BackgroundProc) Kill() error {
 	}
 	killProcessGroup(p.cmd)
 	return nil
+}
+
+// LogTail is the end of a task's log, ready to put in a prompt: at most lines
+// lines and maxBytes bytes, never starting inside a character, with what the
+// terminal would have interpreted (escape sequences, control characters,
+// invalid UTF-8) removed — those mean nothing to a model, and a process can print
+// anything. A line rewritten with a carriage return (a progress bar) keeps its
+// last state. more reports that something earlier was left out. A log that
+// cannot be read gives "" and false: a notice does not fail for it.
+func LogTail(path string, lines, maxBytes int) (tail string, more bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", false
+	}
+	// Read only the end: a log can be gigabytes. Four times the cap leaves room
+	// for the escape sequences and control bytes that cleaning removes.
+	window := int64(maxBytes) * 4
+	if window < 4096 {
+		window = 4096
+	}
+	start := int64(0)
+	if st.Size() > window {
+		start = st.Size() - window
+		more = true
+	}
+	buf := make([]byte, st.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil && len(buf) > 0 {
+		return "", false
+	}
+	text := cleanForPrompt(string(buf))
+	if start > 0 {
+		// we began in the middle of something: drop the first, partial line
+		if i := strings.IndexByte(text, '\n'); i >= 0 {
+			text = text[i+1:]
+		}
+	}
+	text = strings.TrimRight(text, "\n")
+	all := strings.Split(text, "\n")
+	if len(all) > lines {
+		all, more = all[len(all)-lines:], true
+	}
+	out := strings.Join(all, "\n")
+	if len(out) > maxBytes {
+		out = out[len(out)-maxBytes:]
+		for len(out) > 0 && !utf8.RuneStart(out[0]) {
+			out = out[1:]
+		}
+		more = true
+	}
+	return out, more
+}
+
+var escapeSeq = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?|\x1b[@-Z\\\\-_]")
+
+// cleanForPrompt removes escape sequences, drops control characters other than
+// the line break and the tab, drops invalid UTF-8, and resolves carriage returns
+// (the text after the last \r of a line wins).
+func cleanForPrompt(s string) string {
+	s = escapeSeq.ReplaceAllString(s, "")
+	if !utf8.ValidString(s) {
+		s = strings.ToValidUTF8(s, "")
+	}
+	lines := strings.Split(s, "\n")
+	for i, ln := range lines {
+		if j := strings.LastIndexByte(ln, '\r'); j >= 0 {
+			if tail := strings.TrimRight(ln[j+1:], "\r"); tail != "" {
+				ln = tail
+			} else {
+				ln = strings.ReplaceAll(ln, "\r", "")
+			}
+		}
+		lines[i] = strings.Map(func(r rune) rune {
+			if r == '\t' || (r >= 0x20 && r != 0x7f && !(r >= 0x80 && r < 0xa0)) {
+				return r
+			}
+			return -1
+		}, ln)
+	}
+	return strings.Join(lines, "\n")
 }

@@ -19,6 +19,7 @@ type bashInput struct {
 	Command    string `json:"command" validate:"required"`
 	Timeout    int    `json:"timeout,omitempty"`
 	Background bool   `json:"background,omitempty"`
+	Name       string `json:"name,omitempty"`
 }
 
 // BackgroundTask is a command Bash launched with background:true, as the owner
@@ -32,7 +33,12 @@ type BackgroundTask struct {
 // TaskLauncher starts command as a background task and returns it at once. A
 // session provides one so it can supervise the process, tell its frontends and
 // the model when it ends, and stop it when the session closes.
-type TaskLauncher func(command string) (BackgroundTask, error)
+type TaskLauncher func(name, command string) (BackgroundTask, error)
+
+// CommandObserver is told every command Bash is about to run (foreground or
+// background), before it starts. A session uses it to notice a `kill <pid>` of
+// one of its own tasks: that end is the model's doing, and needs no notice.
+type CommandObserver func(command string)
 
 // Bash returns the Bash tool. cwd is the session's logical working directory —
 // the command runs with it as its process working directory (cmd.Dir), so a
@@ -41,6 +47,20 @@ type TaskLauncher func(command string) (BackgroundTask, error)
 // background:true is detached and returns its PID and log at once, and nobody
 // is told when it ends; BashWithTasks is the same tool with that supervised.
 func Bash(cwd string) Tool { return BashWithTasks(cwd, nil) }
+
+// BashObserved is BashWithTasks that also tells observe each command first.
+func BashObserved(cwd string, launch TaskLauncher, observe CommandObserver) Tool {
+	t := BashWithTasks(cwd, launch)
+	inner := t.Execute
+	t.Execute = func(ctx context.Context, input json.RawMessage) (string, error) {
+		var a bashInput
+		if json.Unmarshal(input, &a) == nil && observe != nil && a.Command != "" {
+			observe(a.Command)
+		}
+		return inner(ctx, input)
+	}
+	return t
+}
 
 // BashWithTasks is Bash with background commands handed to launch: they become
 // tasks the caller supervises (see TaskLauncher). With a nil launch it is Bash.
@@ -59,6 +79,10 @@ func BashWithTasks(cwd string, launch TaskLauncher) Tool {
 		"timeout": {
 			"type": "integer",
 			"description": "Seconds (default 30); raise it for slow commands. Ignored with background."
+		},
+		"name": {
+			"type": "string",
+			"description": "With background: a name for the task (letters, digits, . _ -; up to 40) so you can tell several apart. Default: a generated one."
 		},
 		"background": {
 			"type": "boolean",
@@ -80,7 +104,7 @@ func BashWithTasks(cwd string, launch TaskLauncher) Tool {
 			}
 			if args.Background {
 				if launch != nil {
-					task, err := launch(args.Command)
+					task, err := launch(strings.TrimSpace(args.Name), args.Command)
 					if err != nil {
 						return fmt.Sprintf("Error starting the background task: %v", err), err
 					}
