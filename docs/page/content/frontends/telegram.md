@@ -66,6 +66,7 @@ They cannot change the session. `/start` is ignored, and any other `/command`, o
 
 - Photos are given to the model as images and also saved as files. Documents of any type up to 20 MB are saved and passed as `<telegram-attach …/>` paths. Programs are skipped by name and by content, and the model is told why.
 - An album (several photos sent together) is delivered as one prompt.
+- If the model copies its input markup into a reply (an `<origin …>` envelope, an old `<telegram …>` block, a `<telegram-attach>`), it is removed before sending.
 - To send a file, the model writes `<telegram-upload path="/abs/path"/>` on its own line. Images (jpg, png, webp) go as photos, GIF and MP4 as animations, anything else as documents.
 
 Output is formatted as Telegram MarkdownV2, tables become code blocks, long replies are split into chunks of 4096 characters, and a message that Telegram rejects is resent as plain text.

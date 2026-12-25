@@ -43,6 +43,8 @@ Sessions are the one piece you cannot provide yet. Do not confuse these with `ad
 
 Everything the binary writes to stdout is a protocol message. Diagnostics go to stderr.
 
+`session/prompt` (and `session/ask`) also take an optional `origin`, the kind of source as one word (`user` by default, or your own such as `my-app`; never parsed), and `origin_attrs`, an object of named attributes (`{"ticket":"42"}`; keys `a-z0-9_`, up to 32 characters, never `type`). The model reads the prompt as `<origin type="my-app" ticket="42">…</origin>`; the stored message keeps the clean text, and the `received_prompt` / `follow_up_start` events echo both fields.
+
 ## The agent configuration
 
 `config` is the serializable form of the agent options. Every field is optional.

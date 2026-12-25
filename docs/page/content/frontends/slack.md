@@ -56,7 +56,7 @@ With `harness serve`, bind it through the API when creating or resuming a sessio
 
 ## What it posts
 
-The session's text is posted to the conversation as it is produced (before each tool call and at the end of the turn), with a typing indicator. A reply to a threaded message goes into that thread. Errors and compaction notices are posted too. To send a file, the model writes `<slack-upload path="/abs/path"/>` on its own line.
+The session's text is posted to the conversation as it is produced (before each tool call and at the end of the turn), with a typing indicator. A reply to a threaded message goes into that thread. Errors and compaction notices are posted too. To send a file, the model writes `<slack-upload path="/abs/path"/>` on its own line. If the model copies its input markup into a reply (an `<origin …>` envelope, an old `<slack …>` block, a `<slack-attach>`), it is removed before posting.
 
 ### Threads
 
