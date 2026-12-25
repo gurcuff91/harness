@@ -2,6 +2,7 @@ package types
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -36,6 +37,40 @@ const (
 	AttrSlug         = "slug"
 	AttrSchedule     = "schedule"
 )
+
+// ValidOriginKey reports whether k can name an origin attribute: a plain
+// lower-case identifier (a-z, 0-9, _) of 1 to 32 characters, never "type"
+// (the envelope's own attribute: <origin type="…" k="v">). It is written as an
+// attribute name, so anything else could break or forge the tag. The ONE rule:
+// the envelope, the session and the HTTP/RPC frontiers all use it.
+func ValidOriginKey(k string) bool {
+	if k == "" || k == "type" || len(k) > 32 {
+		return false
+	}
+	for _, r := range k {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// CheckOriginAttrs returns an error naming the first invalid key of attrs (in
+// key order, so the message is stable); nil when every key is valid. What an
+// API frontier answers a caller with, instead of dropping the key silently.
+func CheckOriginAttrs(attrs map[string]string) error {
+	keys := make([]string, 0, len(attrs))
+	for k := range attrs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if !ValidOriginKey(k) {
+			return fmt.Errorf("origin_attrs: invalid key %q (a-z, 0-9, _; up to 32 characters; not \"type\")", k)
+		}
+	}
+	return nil
+}
 
 // Attr returns the value of attribute k ("" when absent).
 func (o Origin) Attr(k string) string { return o.Attrs[k] }

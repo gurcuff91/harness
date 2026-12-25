@@ -785,7 +785,8 @@ type promptRequest struct {
 	// default; a frontend's name, "acp"; or the caller's own). OriginAttrs are
 	// the rest of it as named attributes ({"id":"gus@kaiban.io"}). Both are
 	// stored with the message, echoed on received_prompt/follow_up_start, and
-	// what the model reads as the prompt's <origin> envelope.
+	// what the model reads as the prompt's <origin> envelope. An invalid key is a
+	// 400 (types.CheckOriginAttrs).
 	Origin      string            `json:"origin,omitempty"`
 	OriginAttrs map[string]string `json:"origin_attrs,omitempty"`
 }
@@ -807,6 +808,10 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Text == "" && len(req.Images) == 0 {
 		writeError(w, http.StatusBadRequest, "text or images is required", nil)
+		return
+	}
+	if err := types.CheckOriginAttrs(req.OriginAttrs); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 
@@ -854,6 +859,10 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Text == "" && len(req.Images) == 0 {
 		writeError(w, http.StatusBadRequest, "text or images is required", nil)
+		return
+	}
+	if err := types.CheckOriginAttrs(req.OriginAttrs); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error(), nil)
 		return
 	}
 

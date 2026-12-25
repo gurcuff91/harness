@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.144.1] - 2026-12-25
+
+### Fixed — what a prompt's origin stores is what the model reads
+In 0.144.0 a prompt's `origin_attrs` were cleaned only when the `<origin>` envelope was written. So `meta`, the echo (`received_prompt` / `follow_up_start`), the queue and exports kept keys and values the model never saw: `Bad-Key`, a `type` that tried to pass for the person, a value with newlines. Now:
+- **One rule for a key:** `types.ValidOriginKey` allows a lower-case identifier (`a-z`, `0-9`, `_`), 1 to 32 characters, never `type`. It is public, so clients can use the same rule.
+- **Cleaned before it is stored, for every entry:** the SDK, HTTP, RPC, channels, schedules, sub-agents and tasks all end in `buildPromptConfig`.
+  - An invalid key is dropped.
+  - A value loses its control characters and is capped at 200 characters. It is stored unescaped: escaping belongs to the envelope.
+  - An attribute left empty is dropped, and a kind left empty is `user`.
+  - The kind is cleaned the same way but stays free text.
+- **The network frontiers reject instead of dropping:** HTTP `/prompt` and `/ask` answer `400`, and RPC `session/prompt` and `session/ask` answer `invalid params`. The message names the key, for example `origin_attrs: invalid key "Bad-Key" (a-z, 0-9, _; up to 32 characters; not "type")`, and nothing reaches the session. The Go SDK (`PromptWithOrigin`) is tolerant and drops the key.
+- **The envelope keeps its own filter** for what never passed through this cleaning: old history, and custom stores or stores served by an RPC client.
+
 ## [0.144.0] - 2026-12-25
 
 ### Changed (BREAKING) — every prompt tells the model where it came from

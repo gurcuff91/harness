@@ -312,3 +312,56 @@ func TestThePersonsAttributesAreKept(t *testing.T) {
 		t.Errorf("the model received %q", got)
 	}
 }
+
+// What is stored, echoed and queued is exactly what the model reads: an invalid
+// key is dropped and a value loses its control characters and is capped BEFORE
+// it is stored — not only when the envelope is written. A value is stored
+// unescaped (escaping belongs to the envelope). An attribute empty after
+// cleaning is dropped; the kind is cleaned the same way (but stays free text).
+func TestTheStoredOriginIsTheCleanedOne(t *testing.T) {
+	withCleanProviderRegistry(t)
+	var thinking string
+	p := &originRecorder{fakeThinkingProbeProvider: fakeThinkingProbeProvider{name: "orig-clean", lastThinking: &thinking}}
+	providers.AddForTest(p)
+	a := New(AgentOptions{Store: store.NewInMemoryStore(), ResourceLoader: resources.Nil()})
+	defer a.Close()
+	sess, err := a.NewSession(t.TempDir(), "orig-clean/fake-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	var echo types.Event
+	sess.Subscribe(func(e types.Event) {
+		if e.Type == types.EventReceivedPrompt {
+			echo = e
+		}
+	})
+	long := strings.Repeat("y", maxOriginValueLen+20)
+	if _, err := sess.PromptAndWait(context.Background(), "hola", PromptWithOriginValue(types.Origin{
+		Kind:  "kai\nban",
+		Attrs: map[string]string{"id": "gus@kaiban.io", "Bad-Key": "x", "type": "user", "note": "a\nb\x1b", "long": long, "ctrl": "\n\r"},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"id": "gus@kaiban.io", "note": "ab", "long": long[:maxOriginValueLen]}
+	var stored types.Message
+	for _, m := range sess.AllMessages() {
+		if m.Role == types.RoleUser {
+			stored = m
+		}
+	}
+	if stored.Meta == nil || stored.Meta.Origin != "kaiban" || !(types.Origin{Attrs: stored.Meta.OriginAttrs}).Equal(types.Origin{Attrs: want}) {
+		t.Errorf("stored meta = %+v, want kind kaiban and %v", stored.Meta, want)
+	}
+	if echo.Origin != "kaiban" || !(types.Origin{Attrs: echo.OriginAttrs}).Equal(types.Origin{Attrs: want}) {
+		t.Errorf("echo = %q %v, want kaiban %v", echo.Origin, echo.OriginAttrs, want)
+	}
+}
+
+// A kind that is empty once cleaned is the default, "user" — in the echo too.
+func TestAKindEmptyAfterCleaningIsTheUser(t *testing.T) {
+	c := buildPromptConfig([]PromptOption{PromptWithOrigin("\n\r", Attr("id", "x"))})
+	if c.origin.Kind != OriginUser || c.origin.Attr("id") != "x" {
+		t.Errorf("origin = %+v, want kind user with id", c.origin)
+	}
+}

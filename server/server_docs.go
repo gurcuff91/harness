@@ -971,7 +971,7 @@ const openAPISpecTemplate = `{
           "text":   { "type": "string" },
           "images": { "type": "array", "items": { "$ref": "#/components/schemas/ImageData" } },
           "origin": { "type": "string", "example": "user", "description": "Where the prompt came from: its KIND, a plain word — \"user\" (the default: the person at the session), a frontend's name (\"acp\") or your own. Not parsed: \"user:gus@x\" is that whole word. Its data goes in origin_attrs. Both are stored with the message (meta.origin, meta.origin_attrs), echoed on received_prompt/follow_up_start, and what the model reads as the prompt's envelope: <origin type=\"<origin>\" k=\"v\"…>." },
-          "origin_attrs": { "type": "object", "additionalProperties": { "type": "string" }, "example": { "id": "gus@kaiban.io" }, "description": "Named attributes of the origin. Keys are lower-case identifiers (a-z, 0-9, _; at most 32; never \"type\"; any other key is left out of the envelope); values are escaped and capped at 200 characters in the envelope. An empty name or value is not set." }
+          "origin_attrs": { "type": "object", "additionalProperties": { "type": "string" }, "example": { "id": "gus@kaiban.io" }, "description": "Named attributes of the origin. Keys are lower-case identifiers (a-z, 0-9, _; at most 32; never \"type\"): any other key is a 400 naming it. Values lose control characters and are capped at 200 characters before they are stored, so what is stored and echoed is what the model reads. An empty name or value is not set." }
         }
       },
       "AskResponse": {

@@ -95,3 +95,36 @@ func TestOriginUnmarshalReadsTheOldStringForm(t *testing.T) {
 		t.Errorf("null = %+v, %v", o, err)
 	}
 }
+
+// One rule for an attribute name, shared by the envelope, the session and the
+// API frontiers: a plain lower-case identifier of 1-32 characters, never "type".
+func TestValidOriginKey(t *testing.T) {
+	for k, want := range map[string]bool{
+		"id": true, "ticket": true, "conversation": true, "ok_1": true, "a": true, "_": true,
+		strings.Repeat("a", 32): true, strings.Repeat("a", 33): false,
+		"": false, "type": false, "Type": false, "Bad-Key": false, "sp ace": false, `q"uote`: false,
+		"Ticket": false, "a>b": false, "ñ": false, "a\n": false,
+	} {
+		if got := ValidOriginKey(k); got != want {
+			t.Errorf("ValidOriginKey(%q) = %v, want %v", k, got, want)
+		}
+	}
+}
+
+// CheckOriginAttrs names the first invalid key (sorted, so the message is
+// stable) and accepts nil and valid maps.
+func TestCheckOriginAttrs(t *testing.T) {
+	if err := CheckOriginAttrs(nil); err != nil {
+		t.Errorf("nil: %v", err)
+	}
+	if err := CheckOriginAttrs(map[string]string{"id": "x", "ticket": "42"}); err != nil {
+		t.Errorf("valid: %v", err)
+	}
+	err := CheckOriginAttrs(map[string]string{"zed-x": "1", "Bad-Key": "x", "id": "ok"})
+	if err == nil || !strings.Contains(err.Error(), `"Bad-Key"`) || !strings.Contains(err.Error(), "a-z, 0-9, _") {
+		t.Errorf("err = %v, want it to name \"Bad-Key\" and the rule", err)
+	}
+	if err := CheckOriginAttrs(map[string]string{"type": "user"}); err == nil {
+		t.Error("type was accepted")
+	}
+}

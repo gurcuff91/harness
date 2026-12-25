@@ -321,7 +321,9 @@ func PromptWithOriginUser() PromptOption {
 // conversation, the thread, the sender). It is stored with the message, echoed
 // on EventReceivedPrompt/EventFollowUpStart, and what the model reads as the
 // prompt's <origin type="<kind>" …> envelope. An empty kind keeps the default
-// (OriginUser); an attribute with an empty name or value is not set.
+// (OriginUser); an attribute with an empty name or value is not set. What is
+// stored is what the model reads: a key that is not types.ValidOriginKey is
+// dropped, values lose control characters and are capped at 200 (cleanOrigin).
 func PromptWithOrigin(kind string, attrs ...OriginAttr) PromptOption {
 	return func(c *promptConfig) {
 		if kind == "" {
@@ -367,6 +369,12 @@ func buildPromptConfig(opts []PromptOption) promptConfig {
 	c := promptConfig{origin: types.Origin{Kind: OriginUser}}
 	for _, opt := range opts {
 		opt(&c)
+	}
+	// Every entry (SDK, HTTP, RPC, channels, schedules, sub-agents, tasks) ends
+	// here: what is stored and echoed is what the model will read.
+	c.origin = cleanOrigin(c.origin)
+	if c.origin.Kind == "" {
+		c.origin.Kind = OriginUser
 	}
 	return c
 }

@@ -45,6 +45,9 @@ func promptArgs(sess *agent.Session, p SessionPromptParams) ([]agent.PromptOptio
 	if p.Text == "" && len(p.Images) == 0 {
 		return nil, errInvalid("text or images is required")
 	}
+	if err := types.CheckOriginAttrs(p.OriginAttrs); err != nil {
+		return nil, errInvalid("%s", err.Error())
+	}
 	if len(p.Images) > 0 {
 		if meta := sess.ModelMeta(); meta == nil || !meta.Vision {
 			return nil, errInvalid("current model does not support images")

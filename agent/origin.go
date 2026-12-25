@@ -111,6 +111,33 @@ func originEnvelope(origin string, attrs map[string]string, body string) string 
 // originValue makes a value safe inside a double-quoted attribute: control
 // characters dropped, capped, then escaped.
 func originValue(v string) string {
+	return html.EscapeString(cleanOriginValue(v))
+}
+
+// validOriginKey is types.ValidOriginKey (the one rule).
+func validOriginKey(k string) bool { return types.ValidOriginKey(k) }
+
+// cleanOrigin is the origin a prompt is STORED with — the same data the
+// envelope will show, so meta, the echo, the queue and the model agree: keys
+// that are not types.ValidOriginKey are dropped, values lose their control
+// characters and are capped (not escaped: escaping belongs to the envelope),
+// and an attribute left empty is dropped. The kind is cleaned the same way but
+// stays free text ("user:gus@x" is a legitimate word). The envelope keeps its
+// own filter for what never passed here (old history, custom stores).
+func cleanOrigin(o types.Origin) types.Origin {
+	out := types.Origin{Kind: cleanOriginValue(o.Kind)}
+	for k, v := range o.Attrs {
+		if !validOriginKey(k) {
+			continue
+		}
+		out = out.With(k, cleanOriginValue(v))
+	}
+	return out
+}
+
+// cleanOriginValue drops control characters and caps a value at
+// maxOriginValueLen runes.
+func cleanOriginValue(v string) string {
 	v = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return -1
@@ -120,19 +147,5 @@ func originValue(v string) string {
 	if r := []rune(v); len(r) > maxOriginValueLen {
 		v = string(r[:maxOriginValueLen])
 	}
-	return html.EscapeString(v)
-}
-
-// validOriginKey: an attribute name is a plain lower-case identifier (keys are
-// fixed by each producer; anything else is dropped rather than written).
-func validOriginKey(k string) bool {
-	if k == "" || k == "type" || len(k) > 32 {
-		return false
-	}
-	for _, r := range k {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
-			return false
-		}
-	}
-	return true
+	return v
 }

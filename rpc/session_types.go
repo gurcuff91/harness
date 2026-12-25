@@ -17,7 +17,8 @@ type SessionPromptParams struct {
 	// empty; a frontend's or the caller's own). OriginAttrs are the rest of it,
 	// named attributes ({"id":"gus@kaiban.io"}). Both are stored with the message,
 	// echoed on received_prompt / follow_up_start, and what the model reads as the
-	// prompt's <origin type="<origin>" k="v"…> envelope.
+	// prompt's <origin type="<origin>" k="v"…> envelope. A key that is not a
+	// lower-case identifier (a-z, 0-9, _; 1-32; never "type") is invalid params.
 	Origin      string            `json:"origin,omitempty"`
 	OriginAttrs map[string]string `json:"origin_attrs,omitempty"`
 	// DisplayText overrides what the prompt echo shows, not what the model gets.
