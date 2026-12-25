@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/gurcuff91/harness/types"
 	"math"
 	"os"
 	"os/exec"
@@ -213,22 +214,40 @@ const (
 
 // promptIcon returns the echo icon of a prompt: three, no more — the person
 // at this terminal, a schedule, or anything that came from outside. A fired
-// schedule is told by its <scheduled slug="…"> wrapper (it has no origin of
-// its own, or the channel conversation it goes back to); "scheduled" is the
-// origin sessions saved before 0.117.0 carry. Display only: anyone can type
-// "<scheduled", and the icon grants nothing.
-func promptIcon(origin, text string) string {
-	if origin == "scheduled" || isScheduledPrompt(text) {
+// schedule is an origin of kind "schedule", or a channel's origin carrying the
+// schedule attribute (it fires back into that conversation). History saved
+// before 0.144.0 is still read as it was written: the "scheduled" origin of
+// sessions before 0.117.0, and the <scheduled slug="…"> wrapper the text
+// carried from 0.117.0 to 0.143.x. Display only: the icon grants nothing.
+func promptIcon(origin types.Origin, text string) string {
+	if isScheduled(origin) || isScheduledPrompt(text) {
 		return scheduleIcon
 	}
-	switch origin {
+	switch origin.Kind {
 	case "", "user":
 		return userIcon
 	}
 	return outsideIcon
 }
 
-// isScheduledPrompt reports whether text is a fired schedule's prompt.
+// isScheduled reports whether a prompt's origin is a fired schedule.
+func isScheduled(o types.Origin) bool {
+	return o.Kind == "schedule" || o.Kind == "scheduled" || o.Attr(types.AttrSchedule) != ""
+}
+
+// scheduleSlugOf is the slug of a fired schedule's origin ("" when unknown).
+func scheduleSlugOf(o types.Origin) string {
+	if s := o.Attr(types.AttrSchedule); s != "" {
+		return s
+	}
+	if o.Kind == "schedule" {
+		return o.Attr(types.AttrSlug)
+	}
+	return ""
+}
+
+// isScheduledPrompt reports whether text carries the wrapper fired schedules
+// were stored with before 0.144.0 (old history only).
 func isScheduledPrompt(text string) bool {
 	return strings.HasPrefix(strings.TrimLeft(text, " \t\r\n"), "<scheduled ")
 }

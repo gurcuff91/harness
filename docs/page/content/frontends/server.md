@@ -110,7 +110,7 @@ If the session is already running a turn, the prompt is queued and the status co
 $ curl -s -H "$H" -X POST $BASE/api/sessions/$ID/ask -d '{"text":"what does main.go do?"}'
 ```
 
-A prompt body accepts `text`, `images` and `origin`. `origin` is a free-form label for where the prompt came from (`user` by default, `slack:C1`, `colleague:x`, or your own); it is echoed on the `received_prompt` and `follow_up_start` events. Requests for an unknown session id answer `404` with `{"error":{"message":"session not found"}}`.
+A prompt body accepts `text`, `images`, `origin` and `origin_attrs`. `origin` is the kind of source, one word taken as is (`user` by default, or your own, such as `my-app`; `user:gus@x` is that whole word, not parsed). `origin_attrs` is an optional object of named attributes (`{"ticket":"42"}`): keys are lower-case identifiers (`a-z0-9_`, up to 32 characters, never `type`), other keys are left out of what the model sees, and values are escaped and capped at 200 characters. The model reads every prompt as `<origin type="my-app" ticket="42">…</origin>`; the stored message keeps the clean text. Both are echoed on the `received_prompt` and `follow_up_start` events. Requests for an unknown session id answer `404` with `{"error":{"message":"session not found"}}`.
 
 Other session routes cover resuming, forking, closing and deleting sessions, reading messages, session commands (`rename`, `thinking`, `model`, `max-iter`, `compact`, `reset`, `export`, `import`), `info`, `context`, the system prompt and the tool list. See the [HTTP API](../reference/http-api.md) reference.
 
@@ -125,13 +125,13 @@ Every SSE `data:` line is a JSON object with a `type`:
 | `thinking`, `thinking_end` | Reasoning text fragment (`delta`) and its end. |
 | `text`, `text_end` | Response text fragment (`delta`) and its end. |
 | `tool_start`, `tool_args`, `tool_call`, `tool_result` | A tool call's life cycle, correlated by `tool_id`. `tool_result` carries `output`, `duration` (ms) and `is_error`. |
-| `received_prompt`, `follow_up_start` | A prompt was received or a queued one is starting; carries `text`, `origin`, `message_index` and `images` metadata. |
+| `received_prompt`, `follow_up_start` | A prompt was received or a queued one is starting; carries `text`, `origin`, `origin_attrs`, `message_index` and `images` metadata. |
 | `tokens` | Usage: `input`, `context_usage`, `context_window`, `total_input`, `total_output`, `cache_read`, `cache_write`, `cost_usd`. |
 | `retry` | A transient network failure is being retried (`attempt`, `max`, `error`). |
 | `error` | A failure (`message`, optional `details`). |
 | `max_iterations_reached` | The iteration budget ran out (`max_iterations`). |
-| `subagent_start`, `subagent_stop` | A sub-agent was launched or ended (`name`; `result` on the stop is `ok`, `error` or `cancelled`). The stop always arrives, before the answer reaches the session as a prompt with origin `subagent:<name>`. |
-| `task_start`, `task_stop` | A Bash command launched with `background: true` started or ended: `name`, `pid` and `log` on the start; `name`, `result` and `log` on the stop. `result` is `exited` (it ended by itself; `exit` is its code, `0` = success), `killed` (a signal ended it) or `cancelled` (its session closed). `exited` and a `killed` the model did not cause are followed by a prompt to the model, with origin `task:<name>`; `cancelled` and the model's own `kill` are not. |
+| `subagent_start`, `subagent_stop` | A sub-agent was launched or ended (`name`; `result` on the stop is `ok`, `error` or `cancelled`). The stop always arrives, before the answer reaches the session as a prompt with origin `subagent` (attributes `name` and `result`). |
+| `task_start`, `task_stop` | A Bash command launched with `background: true` started or ended: `name`, `pid` and `log` on the start; `name`, `result` and `log` on the stop. `result` is `exited` (it ended by itself; `exit` is its code, `0` = success), `killed` (a signal ended it) or `cancelled` (its session closed). `exited` and a `killed` the model did not cause are followed by a prompt to the model, with origin `task` (attributes `name`, `exit` or `killed`, and `log`); `cancelled` and the model's own `kill` are not. |
 | `compact_start`, `compact_end` | Compaction started or finished (`summary`). |
 | `stop` | The turn was stopped by the user; not an error. |
 

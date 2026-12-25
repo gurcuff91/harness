@@ -752,7 +752,7 @@ Content type: `application/json`.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `channels` | array of object | no | External conversations this session listens to while it is open: their messages for it (Slack: mentions in a channel, every message in a DM) become prompts with origin "<type>:<id>", and the turns they start are posted back there. The channel's tools and system-prompt section are added. Never persisted. One conversation, one live session (across processes): taken → 409; unknown type (no such channel registered, e.g. no Slack login) or unresolvable ref → 400. |
+| `channels` | array of object | no | External conversations this session listens to while it is open: their messages for it (Slack: mentions in a channel, every message in a DM) become prompts with origin <type> and origin_attrs.conversation = <id>, and the turns they start are posted back there. The channel's tools and system-prompt section are added. Never persisted. One conversation, one live session (across processes): taken → 409; unknown type (no such channel registered, e.g. no Slack login) or unresolvable ref → 400. |
 | `cwd` | string | no |  |
 | `directives` | array of string | no | Instruction text for THIS session's system prompt only, after the agent's and the enabled profiles'. Not stored: pass it again on every open that should carry it. |
 | `model` | string | yes |  |
@@ -849,7 +849,8 @@ Content type: `application/json`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `images` | array of `ImageData` | no |  |
-| `origin` | string | no | Where the prompt came from — any short string: "user" (default; also a fired schedule, which is wrapped in <scheduled slug="…"> instead of having an origin), "colleague:<id>" (another agent's question through the colleague channel; "colleague:<id>#reply" for its answer to this session's), "herdr" (a message Herdr typed into the TUI), "slack:<id>" (an input channel), a transport ("telegram", "acp") or your own. Echoed on received_prompt/follow_up_start and stored with the message; frontends use it to pick an icon. The model never sees it. |
+| `origin` | string | no | Where the prompt came from: its KIND, a plain word — "user" (the default: the person at the session), a frontend's name ("acp") or your own. Not parsed: "user:gus@x" is that whole word. Its data goes in origin_attrs. Both are stored with the message (meta.origin, meta.origin_attrs), echoed on received_prompt/follow_up_start, and what the model reads as the prompt's envelope: <origin type="<origin>" k="v"…>. |
+| `origin_attrs` | object | no | Named attributes of the origin. Keys are lower-case identifiers (a-z, 0-9, _; at most 32; never "type"; any other key is left out of the envelope); values are escaped and capped at 200 characters in the envelope. An empty name or value is not set. |
 | `text` | string | yes |  |
 
 Responses:
@@ -1111,7 +1112,7 @@ Response 200 fields:
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `created_at` | string (date-time) | no | When the message was added to the log (UTC, millisecond precision). Absent in messages written before v0.109.0. Never sent to the model. |
-| `meta` | object | no | Present only when something is set: origin (where a prompt came from), is_compaction, is_system_generated. |
+| `meta` | object | no | Present only when something is set: origin (the kind of where a prompt came from) and origin_attrs (its data), display, is_compaction, is_system_generated. |
 | `parts` | array of object | no |  |
 | `role` | string | no | One of: `user`, `assistant`. |
 
@@ -1157,7 +1158,8 @@ Content type: `application/json`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `images` | array of `ImageData` | no |  |
-| `origin` | string | no | Where the prompt came from — any short string: "user" (default; also a fired schedule, which is wrapped in <scheduled slug="…"> instead of having an origin), "colleague:<id>" (another agent's question through the colleague channel; "colleague:<id>#reply" for its answer to this session's), "herdr" (a message Herdr typed into the TUI), "slack:<id>" (an input channel), a transport ("telegram", "acp") or your own. Echoed on received_prompt/follow_up_start and stored with the message; frontends use it to pick an icon. The model never sees it. |
+| `origin` | string | no | Where the prompt came from: its KIND, a plain word — "user" (the default: the person at the session), a frontend's name ("acp") or your own. Not parsed: "user:gus@x" is that whole word. Its data goes in origin_attrs. Both are stored with the message (meta.origin, meta.origin_attrs), echoed on received_prompt/follow_up_start, and what the model reads as the prompt's envelope: <origin type="<origin>" k="v"…>. |
+| `origin_attrs` | object | no | Named attributes of the origin. Keys are lower-case identifiers (a-z, 0-9, _; at most 32; never "type"; any other key is left out of the envelope); values are escaped and capped at 200 characters in the envelope. An empty name or value is not set. |
 | `text` | string | yes |  |
 
 Responses:

@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/gurcuff91/harness/agent/profiles"
-	"github.com/gurcuff91/harness/internal/envelope"
-	"html"
 	"reflect"
 	"runtime"
 	"strings"
@@ -365,9 +363,10 @@ func isNilStore(s memory.Store) bool {
 //
 // A schedule created from a channel conversation the session still listens to
 // fires back INTO it (its origin), so the channel publishes the reply; else it
-// fires as the session's own (no origin). Either way the prompt is wrapped in
-// <scheduled slug="…">: that wrapper, not an origin, is what says a prompt was
-// fired by the scheduler (the model reads it; the TUI shows ◷ for it).
+// fires with the schedule origin ({schedule, slug, from?}). Either way the
+// origin says it was fired by the scheduler (the schedule attribute on a
+// channel origin, the schedule kind otherwise): the model reads it in the
+// <origin> envelope, and the TUI shows ◷ for it.
 //
 // In practice schedEngine.evaluate (see agent/schedule/engine.go) already
 // filters to only THIS engine's watched sessions before ever calling this
@@ -382,46 +381,36 @@ func (a *Agent) fireScheduledPrompt(sc schedule.Schedule) {
 	if sess == nil {
 		return
 	}
-	// The wrapper carries where the schedule was asked from, whether or not the
-	// session still listens there: that is whose authority it runs with.
-	text := wrapScheduled(sc.Slug, sc.Origin, sc.Prompt)
-	if sc.Origin != "" && sess.channels.listensTo(sc.Origin) {
-		// Created from a channel conversation the session still listens to:
-		// the turn goes back there, and the channel publishes its reply.
-		sess.Prompt(context.Background(), text, PromptWithOrigin(sc.Origin))
+	// What the model reads is the <origin> envelope (origin.go): a schedule never
+	// falls through to "user" — the person's authority — whatever routes it.
+	if !sc.Origin.IsZero() && sess.channels.listensTo(sc.Origin) {
+		// Created from a channel conversation the session still listens to: the
+		// turn goes back there (the channel publishes its reply), so that
+		// conversation IS its origin; the attribute says it was a schedule.
+		sess.Prompt(context.Background(), sc.Prompt, PromptWithOriginValue(sc.Origin.With(types.AttrSchedule, sc.Slug)))
 		return
 	}
-	sess.Prompt(context.Background(), text)
-}
-
-// wrapScheduled marks a fired schedule's prompt, so the model knows nobody is
-// waiting at the other end and no person sent it just now — also when its turn
-// is routed to a channel conversation. from is the conversation the schedule
-// was asked from ("" when the person at the session set it up): it runs with
-// that requester's authority, so the model must be able to see it. The model
-// never sees a prompt's origin otherwise.
-func wrapScheduled(slug, from, prompt string) string {
-	open := `<scheduled slug="` + html.EscapeString(slug) + `"`
-	if from != "" {
-		open += ` from="` + html.EscapeString(from) + `"`
+	attrs := []OriginAttr{Attr(types.AttrSlug, sc.Slug)}
+	if !sc.Origin.IsZero() { // asked for from a conversation no longer listened to
+		attrs = append(attrs, Attr(types.AttrFrom, sc.Origin.String()))
 	}
-	return open + ">\n" + escapeScheduled(strings.TrimSpace(prompt)) + "\n</scheduled>"
+	sess.Prompt(context.Background(), sc.Prompt, PromptWithOrigin(scheduleOrigin, attrs...))
 }
 
-// escapeScheduled keeps a schedule's prompt from closing its wrapper or opening
-// another one. The slug is validated when the schedule is created; it is
-// escaped here too for schedules stored before that rule.
-var escapeScheduled = envelope.For("scheduled")
+// scheduleOrigin is the kind of a fired schedule that is not routed back to a
+// channel conversation: {schedule, slug=<slug>}, with from=<the conversation it
+// was asked for from> when it was asked for from one.
+const scheduleOrigin = "schedule"
 
 // scheduleOrigin is the origin a schedule created now records: the current
 // turn's, when it is a conversation one of the session's channels owns
 // durably (a Slack conversation, a Telegram chat, a colleague's QUESTION —
-// whose answer then goes back to that colleague each time it fires); ""
+// whose answer then goes back to that colleague each time it fires); zero
 // otherwise (the person at the TUI, another schedule, a colleague's reply).
-func (s *Session) scheduleOrigin() string {
-	o, _ := s.turnOrigin.Load().(string)
+func (s *Session) scheduleOrigin() types.Origin {
+	o, _ := s.turnOrigin.Load().(types.Origin)
 	if !s.channels.listensTo(o) {
-		return ""
+		return types.Origin{}
 	}
 	return o
 }
@@ -1385,9 +1374,9 @@ func (a *Agent) buildSessionTools(sessionID, cwd string, sessRef **Session, res 
 	if adapter := a.scheduleAdapter(); adapter != nil {
 		if a.isToolAllowed(tools.ToolSchedule) {
 			// owner = this session's id: the engine routes a fired prompt back here.
-			reg.Register(tools.Schedule(adapter, sessionID, func() string {
+			reg.Register(tools.Schedule(adapter, sessionID, func() types.Origin {
 				if *sessRef == nil {
-					return ""
+					return types.Origin{}
 				}
 				return (*sessRef).scheduleOrigin()
 			}))
@@ -1544,6 +1533,10 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 	default:
 		b.WriteString(defaultSystemPrompt)
 	}
+
+	// Every session: every prompt reaches the model inside <origin>, the
+	// person's included (origin.go).
+	b.WriteString(originSection)
 
 	if len(res.Skills) > 0 {
 		b.WriteString("\n\n## Available Skills\n\nSkills are specialized guides for specific tasks. When a task matches a skill, load it with the Skill tool before starting — it contains workflows and constraints you must follow.\n\n")

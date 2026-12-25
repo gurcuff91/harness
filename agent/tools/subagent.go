@@ -52,7 +52,7 @@ const (
 
 // Subagent returns a Tool that launches a sub-agent in the background and
 // returns immediately with its name; the sub-agent's answer arrives later as a
-// new prompt to the caller (`<subagent name="…" reply>…</subagent>`).
+// new prompt to the caller, of origin type "subagent".
 //
 // The executor closure is built by the Agent in buildSessionTools. The tool has
 // no knowledge of Agent internals.
@@ -89,7 +89,7 @@ func Subagent(executor SubagentExecutor) Tool {
 			}
 			for _, name := range removedSubagentParams {
 				if _, present := raw[name]; present {
-					err := fmt.Errorf("subagent: the '%s' parameter no longer exists — the sub-agent always runs in the background and its answer arrives later as a <subagent … reply> prompt; remove '%s' and call again", name, name)
+					err := fmt.Errorf("subagent: the '%s' parameter no longer exists — the sub-agent always runs in the background and its answer arrives later as a new prompt; remove '%s' and call again", name, name)
 					return err.Error(), err
 				}
 			}

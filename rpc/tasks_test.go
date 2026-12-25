@@ -106,10 +106,11 @@ func TestATaskOverRPCHasItsEventsStateAndNotice(t *testing.T) {
 		t.Fatalf("task_stop = %v", stop)
 	}
 	echo := nextEvent(t, c, "received_prompt", 10*time.Second)
-	if echo["origin"] != "task:"+name || !strings.HasPrefix(fmt.Sprint(echo["text"]), "task:"+name+" exit 4 (failed)") {
+	attrs, _ := echo["origin_attrs"].(map[string]any)
+	if echo["origin"] != "task" || attrs["name"] != name || fmt.Sprint(attrs["exit"]) != "4" || !strings.HasPrefix(fmt.Sprint(echo["text"]), "task:"+name+" exit 4 (failed)") {
 		t.Errorf("the notice is echoed as %v, want one line `task:%s exit 4 (failed) …`", echo, name)
 	}
-	if strings.Contains(fmt.Sprint(echo["text"]), "<task") {
+	if strings.Contains(fmt.Sprint(echo["text"]), "<task") || strings.Contains(fmt.Sprint(echo["text"]), "<origin") {
 		t.Errorf("the client was shown the raw envelope: %v", echo["text"])
 	}
 	// a FRESH value: decoding into the previous one would keep its list, because

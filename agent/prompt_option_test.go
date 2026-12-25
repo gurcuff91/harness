@@ -11,8 +11,8 @@ import (
 // documented on Session.Prompt.
 func TestBuildPromptConfigDefaultsToUserOrigin(t *testing.T) {
 	c := buildPromptConfig(nil)
-	if c.origin != OriginUser {
-		t.Errorf("origin = %q, want %q", c.origin, OriginUser)
+	if c.origin.Kind != OriginUser {
+		t.Errorf("origin = %q, want %q", c.origin.Kind, OriginUser)
 	}
 	if len(c.images) != 0 {
 		t.Errorf("images = %v, want empty", c.images)
@@ -43,8 +43,8 @@ func TestPromptWithImagesAppendsImages(t *testing.T) {
 // scheduled origin any more (0.117.0): a fired schedule is told by its
 // <scheduled> wrapper.
 func TestPromptWithOriginUser(t *testing.T) {
-	if c := buildPromptConfig([]PromptOption{PromptWithOriginUser()}); c.origin != OriginUser {
-		t.Errorf("PromptWithOriginUser: origin = %q, want %q", c.origin, OriginUser)
+	if c := buildPromptConfig([]PromptOption{PromptWithOriginUser()}); c.origin.Kind != OriginUser {
+		t.Errorf("PromptWithOriginUser: origin = %q, want %q", c.origin.Kind, OriginUser)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestPromptWithDisplayTextSetsOverride(t *testing.T) {
 	if c.displayText != "Skill: goal build a widget" {
 		t.Errorf("displayText = %q, want %q", c.displayText, "Skill: goal build a widget")
 	}
-	if c.origin != OriginUser {
-		t.Errorf("origin = %q, want default %q unaffected by PromptWithDisplayText", c.origin, OriginUser)
+	if c.origin.Kind != OriginUser {
+		t.Errorf("origin = %q, want default %q unaffected by PromptWithDisplayText", c.origin.Kind, OriginUser)
 	}
 }

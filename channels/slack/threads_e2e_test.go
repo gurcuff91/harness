@@ -100,7 +100,7 @@ func newThreadModel(t *testing.T) *threadModel {
 		case attr("thread") != "" && strings.Contains(lastUser, "REMIND ME"):
 			call("Schedule", map[string]string{"slug": "standup-reminder", "cron": "@daily", "prompt": "remind the team"})
 		case attr("thread") != "":
-			call("SlackMessages", map[string]string{"channel": attr("channel"), "thread": attr("thread")})
+			call("SlackMessages", map[string]string{"channel": attr("conversation"), "thread": attr("thread")})
 		default:
 			send(map[string]string{"content": "plain channel answer"})
 		}
@@ -197,8 +197,8 @@ func TestEndToEndAMentionInAThread(t *testing.T) {
 		return false
 	})
 	t.Cleanup(func() { _, _ = schedStore(t).Delete("standup-reminder", sess.ID()) })
-	if stored.Origin != "slack:C111:100.1" {
-		t.Fatalf("schedule origin = %q, want slack:C111:100.1 (the thread)", stored.Origin)
+	if !stored.Origin.Is(Type) || stored.Origin.Attr(types.AttrConversation) != "C111" || stored.Origin.Attr(types.AttrThread) != "100.1" {
+		t.Fatalf("schedule origin = %v, want slack conversation=C111 thread=100.1", stored.Origin)
 	}
 	eventually(t, "the scheduling turn to end", func() bool { return !sess.IsBusy() })
 	before, _, _ := f.snapshot()

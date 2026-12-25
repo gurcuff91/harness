@@ -39,6 +39,9 @@ type Event struct {
 	// Prompt echo — received_prompt / follow_up_start.
 	Text   string `json:"text,omitempty"`
 	Origin string `json:"origin,omitempty"`
+	// OriginAttrs are the rest of the prompt's origin (Slack: conversation,
+	// thread, user; a task: name, exit, log; …). Origin is its kind.
+	OriginAttrs map[string]string `json:"origin_attrs,omitempty"`
 	// MessageIndex is the absolute history index of the user message being
 	// echoed — already stored when the event arrives. Images describes its
 	// attached images (metadata only): fetch the n-th with

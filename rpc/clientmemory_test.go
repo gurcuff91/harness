@@ -211,7 +211,7 @@ func (f *scriptModel) handler(w http.ResponseWriter, r *http.Request) {
 	default:
 		var text string
 		if i >= 0 {
-			text = fmt.Sprint(body.Messages[i].Content)
+			text = unwrapOrigin(fmt.Sprint(body.Messages[i].Content)) // the prompt, not its <origin> envelope
 		}
 		calls := f.script[text]
 		if len(calls) == 0 {
@@ -532,4 +532,17 @@ func TestClientMemoryPassesTheContract(t *testing.T) {
 			return res, err
 		}), logger: newCaptureLogger()}
 	})
+}
+
+// unwrapOrigin returns the body of a prompt wrapped in its <origin> envelope
+// (every prompt reaches the model so since v0.144.0), and any other text as it
+// is: the scripted models of these tests key on the prompt itself.
+func unwrapOrigin(t string) string {
+	if !strings.HasPrefix(t, "<origin ") || !strings.HasSuffix(t, "\n</origin>") {
+		return t
+	}
+	if i := strings.Index(t, ">\n"); i >= 0 {
+		return strings.TrimSuffix(t[i+2:], "\n</origin>")
+	}
+	return t
 }

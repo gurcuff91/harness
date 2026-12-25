@@ -13,9 +13,13 @@ type SessionPromptParams struct {
 	Text string `json:"text"`
 	// Images are attached to the prompt; the session's model must support vision.
 	Images []types.ImageData `json:"images,omitempty"`
-	// Origin tags where the prompt came from ("user" when empty). Echoed on
-	// received_prompt / follow_up_start; never stored.
-	Origin string `json:"origin,omitempty"`
+	// Origin is where the prompt came from: its kind, a plain word ("user" when
+	// empty; a frontend's or the caller's own). OriginAttrs are the rest of it,
+	// named attributes ({"id":"gus@kaiban.io"}). Both are stored with the message,
+	// echoed on received_prompt / follow_up_start, and what the model reads as the
+	// prompt's <origin type="<origin>" k="v"…> envelope.
+	Origin      string            `json:"origin,omitempty"`
+	OriginAttrs map[string]string `json:"origin_attrs,omitempty"`
 	// DisplayText overrides what the prompt echo shows, not what the model gets.
 	DisplayText string `json:"display_text,omitempty"`
 }

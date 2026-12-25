@@ -19,8 +19,10 @@ const (
 type MessageMeta struct {
 	IsCompaction      bool `json:"is_compaction,omitempty"`
 	IsSystemGenerated bool `json:"is_system_generated,omitempty"`
-	// Origin is where a user prompt came from ("slack:C1", "colleague:x",
-	// a caller's own, …; "scheduled" in sessions saved before 0.117.0) — the same value live events carry in
+	// Origin is the KIND of where a user prompt came from ("slack",
+	// "colleague", "schedule", a caller's own word, …; older sessions keep the
+	// string they were saved with, such as "slack:C1" or "scheduled", read as
+	// written) — its data is OriginAttrs. The same value live events carry in
 	// Event.Origin, persisted so a reloaded history can render it. Omitted
 	// for the default ("user") and for every non-prompt message.
 	Origin string `json:"origin,omitempty"`
@@ -33,6 +35,13 @@ type MessageMeta struct {
 	// of the full text. Never sent to a provider. Omitted when the prompt is shown
 	// as it is; an older message has none and is shown in full.
 	Display string `json:"display,omitempty"`
+	// OriginAttrs are the data of the prompt's origin that the origin string
+	// itself does not carry (Slack: the sender, "user"; a task: "exit" or
+	// "killed", "log"; a sub-agent: "result"; a schedule: "schedule", "from").
+	// Filled by whoever delivers the prompt; read only by the request composer,
+	// which writes them as attributes of the <origin> envelope the model sees.
+	// Never sent as such and never shown. Omitted when none.
+	OriginAttrs map[string]string `json:"origin_attrs,omitempty"`
 }
 
 // Shown is the text a frontend should display for a user prompt whose full

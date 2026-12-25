@@ -285,18 +285,19 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out waiting for: %s", what)
 }
 
-// A trusted user's message becomes a prompt (envelope, origin with the chat),
+// A trusted user's message becomes a prompt (origin with the chat and sender),
 // and the reply goes back to THAT chat.
 func TestATrustedMessageIsAnsweredInItsChat(t *testing.T) {
 	f := newFixture(t, "@Gus_Test")
 	f.api.message(555, "gus_test", "hello bot", nil)
 	eventually(t, "the reply in chat 555", func() bool { return len(f.api.sentTo(555)) > 0 })
 	p := f.log.prompts()
-	if len(p) != 1 || p[0].Origin != fmt.Sprintf("telegram:%d:555", botID) {
-		t.Fatalf("prompts = %+v", p)
+	want := types.Origin{Kind: Type}.With(types.AttrConversation, fmt.Sprint(botID)).With(types.AttrChat, "555").With(types.AttrUser, "@gus_test")
+	if len(p) != 1 || !p[0].PromptOrigin().Equal(want) {
+		t.Fatalf("prompts = %+v, want origin %v", p, want)
 	}
-	if !strings.Contains(p[0].Output, `<telegram chat="555" user="@gus_test">`) || !strings.Contains(p[0].Output, "hello bot") {
-		t.Errorf("envelope = %q", p[0].Output)
+	if p[0].Output != "hello bot" {
+		t.Errorf("echo = %q, want the bare text (the envelope is the session's, for the model only)", p[0].Output)
 	}
 	got := f.api.sentTo(555)[0]
 	if !strings.Contains(got.Text, "answer to") || got.ParseMode != "MarkdownV2" {
@@ -546,8 +547,8 @@ func TestCloseFlushesTheQueue(t *testing.T) {
 	eventually(t, "reply", func() bool { return len(f.api.sentTo(32)) > 0 })
 	eventually(t, "turn ends", func() bool { return !f.sess.IsBusy() })
 	id := fmt.Sprint(botID)
-	origin := fmt.Sprintf("telegram:%d:32", botID)
-	f.ch.HandleEvent(id, types.Event{Type: types.EventReceivedPrompt, Origin: origin})
+	f.ch.HandleEvent(id, types.Event{Type: types.EventReceivedPrompt, Origin: Type,
+		OriginAttrs: map[string]string{types.AttrConversation: id, types.AttrChat: "32"}})
 	f.ch.HandleEvent(id, types.Event{Type: types.EventStreamTextDelta, Delta: "last words"})
 	f.ch.HandleEvent(id, types.Event{Type: types.EventTurnEnd})
 	f.sess.Close() // must not return before "last words" is posted

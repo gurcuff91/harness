@@ -68,7 +68,7 @@ func renderQueue(queue []types.QueuedPrompt, busy bool, now time.Time, loc *time
 		b.WriteString("\n")
 		b.WriteString(fmt.Sprintf("  %d  %s  %s  %s  %s\n",
 			i+1,
-			promptIcon(q.Origin, q.Text),
+			promptIcon(types.Origin{Kind: q.Origin, Attrs: q.OriginAttrs}, q.Text),
 			ansi.Muted(queueOriginLabel(q)),
 			ansi.Dimmed(q.QueuedAt.In(loc).Format("15:04:05")),
 			ansi.Dimmed("("+queueWaited(now.Sub(q.QueuedAt))+")")))
@@ -102,22 +102,28 @@ func queueShownText(q types.QueuedPrompt) string {
 }
 
 // queueOriginLabel names where a prompt came from. The person at this terminal
-// is "you"; a fired schedule says which one; anything else is its origin.
+// is "you"; a fired schedule says which one; anything else is its origin's kind.
 func queueOriginLabel(q types.QueuedPrompt) string {
-	if isScheduledPrompt(q.Text) {
-		if slug := scheduledSlug(q.Text); slug != "" {
+	o := types.Origin{Kind: q.Origin, Attrs: q.OriginAttrs}
+	if isScheduled(o) || isScheduledPrompt(q.Text) {
+		slug := scheduleSlugOf(o)
+		if slug == "" {
+			slug = legacyScheduledSlug(q.Text)
+		}
+		if slug != "" {
 			return "scheduled · " + slug
 		}
 		return "scheduled"
 	}
-	if q.Origin == "" || q.Origin == "user" {
+	if o.Kind == "" || o.Kind == "user" {
 		return "you"
 	}
-	return q.Origin
+	return o.Kind
 }
 
-// scheduledSlug reads the slug out of a <scheduled slug="…"> wrapper.
-func scheduledSlug(text string) string {
+// legacyScheduledSlug reads the slug out of the <scheduled slug="…"> wrapper
+// fired schedules carried in their text before 0.144.0.
+func legacyScheduledSlug(text string) string {
 	t := strings.TrimLeft(text, " \t\r\n")
 	i := strings.Index(t, `slug="`)
 	if i < 0 || i > 40 {

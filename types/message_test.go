@@ -68,3 +68,28 @@ func TestMessageMetaDisplayRoundTripsAndShownIsNilSafe(t *testing.T) {
 		t.Errorf("an empty display must be omitted: %s", ob)
 	}
 }
+
+// OriginAttrs is persisted with the message (it is what the request composer
+// reads), round trips, and is omitted when there are none.
+func TestMessageMetaOriginAttrsRoundTrip(t *testing.T) {
+	m := NewUserTextMessage("hola")
+	m.Meta = &MessageMeta{Origin: "slack:C1", OriginAttrs: map[string]string{"user": "U01"}}
+	b, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"origin_attrs":{"user":"U01"}`) {
+		t.Fatalf("origin_attrs not persisted: %s", b)
+	}
+	var back Message
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Meta == nil || back.Meta.OriginAttrs["user"] != "U01" {
+		t.Fatalf("round trip lost them: %+v", back.Meta)
+	}
+	b, _ = json.Marshal(MessageMeta{Origin: "slack:C1"})
+	if strings.Contains(string(b), "origin_attrs") {
+		t.Errorf("must be omitted when none: %s", b)
+	}
+}

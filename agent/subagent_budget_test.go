@@ -37,13 +37,39 @@ func hasTool(req *types.Request, name string) bool {
 	return false
 }
 
+// lastText is the text of the last message of a request, with the <origin>
+// envelope a prompt now reaches the model in taken off: the scripted providers
+// of these tests decide what to do from the prompt itself ("launch …"). The
+// envelope has tests of its own (origin_test.go).
 func lastText(req *types.Request) string {
+	for i := len(req.Messages) - 1; i >= 0; i-- {
+		if t := req.Messages[i].TextContent(); t != "" {
+			return unwrapOrigin(t)
+		}
+	}
+	return ""
+}
+
+// rawLastText is lastText WITH the <origin> envelope: what the model really got.
+func rawLastText(req *types.Request) string {
 	for i := len(req.Messages) - 1; i >= 0; i-- {
 		if t := req.Messages[i].TextContent(); t != "" {
 			return t
 		}
 	}
 	return ""
+}
+
+// unwrapOrigin returns the body of a text wrapped in an <origin> envelope, and
+// any other text as it is.
+func unwrapOrigin(t string) string {
+	if !strings.HasPrefix(t, "<origin ") || !strings.HasSuffix(t, "\n</origin>") {
+		return t
+	}
+	if i := strings.Index(t, ">\n"); i >= 0 {
+		return strings.TrimSuffix(t[i+2:], "\n</origin>")
+	}
+	return t
 }
 
 func (p *budgetProvider) CompleteStream(_ context.Context, req *types.Request, cb types.StreamCallback) (*types.Response, error) {
@@ -61,7 +87,7 @@ func (p *budgetProvider) CompleteStream(_ context.Context, req *types.Request, c
 	}
 
 	if hasTool(req, "Subagent") { // the parent
-		if lt := lastText(req); strings.HasPrefix(lt, "<subagent") {
+		if lt := rawLastText(req); strings.HasPrefix(lt, `<origin type="subagent" `) {
 			p.reply <- lt
 			return text("GOT THE REPLY")
 		}
@@ -127,7 +153,7 @@ func TestSubagentMaxIterationsOverrideReachesEphemeralSubAgent(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal("the sub-agent's reply never arrived")
 			}
-			if !strings.Contains(reply, "BUDGET EXHAUSTED") || !strings.Contains(reply, " reply error>") {
+			if !strings.Contains(reply, "BUDGET EXHAUSTED") || !strings.Contains(reply, ` result="error">`) {
 				t.Fatalf("the sub-agent did not run out of budget (reply %q)", reply)
 			}
 			p.mu.Lock()

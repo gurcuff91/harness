@@ -19,7 +19,7 @@ import (
 )
 
 // Type is this channel's name: the InputChannel type and the prefix of its
-// prompts' origin ("telegram:<bot>:<chat>").
+// prompts' origin kind (conversation = the bot, chat = the chat).
 const Type = "telegram"
 
 // Option configures a Channel.
@@ -42,7 +42,7 @@ func WithLogger(l logx.Logger) Option {
 // The reference that binds it is the list of trusted usernames (see Resolve):
 // only their messages reach the session, from any chat (a private chat, a
 // group); everyone else is ignored without an answer. Each prompt's origin
-// carries its chat ("telegram:<bot>:<chat>"), and the turn's reply goes back
+// carries its chat (the chat attribute), and the turn's reply goes back
 // to that chat.
 type Channel struct {
 	bot    *Bot
@@ -383,12 +383,12 @@ func (c *Channel) deliverMessages(ctx context.Context, msgs []*Message) {
 	if text == "" && len(images) == 0 && len(atts) == 0 {
 		return
 	}
-	me, _ := c.self(ctx)
-	origin := Type + ":" + strconv.FormatInt(me.ID, 10) + ":" + strconv.FormatInt(first.Chat.ID, 10)
+	// The origin's chat and sender; the session stamps the conversation (the bot).
+	origin := types.Origin{}.With(types.AttrChat, strconv.FormatInt(first.Chat.ID, 10)).With(types.AttrUser, "@"+first.From.Username)
 	c.logger.Info("telegram-channel", "prompt", "chat", first.Chat.ID, "user", "@"+first.From.Username,
 		"text", oneLine(text, 200), "images", len(images), "files", len(atts))
 	deliver(agent.Inbound{
-		Text:   buildPrompt(first.Chat.ID, first.From.Username, text, atts),
+		Text:   buildPrompt(text, atts),
 		Images: images,
 		Origin: origin,
 	})
@@ -398,7 +398,7 @@ func (c *Channel) deliverMessages(ctx context.Context, msgs []*Message) {
 // publisher of the chat its prompt came from (the origin of its echo).
 func (c *Channel) HandleEvent(id string, evt types.Event) {
 	if evt.Type == types.EventReceivedPrompt || evt.Type == types.EventFollowUpStart {
-		chat, ok := chatOf(evt.Origin, id)
+		chat, ok := chatOf(evt.PromptOrigin(), id)
 		c.pubMu.Lock()
 		c.current = 0
 		if ok {
@@ -425,13 +425,13 @@ func (c *Channel) HandleEvent(id string, evt types.Event) {
 	}
 }
 
-// chatOf reads the chat of an origin "telegram:<bot>:<chat>" for bot id.
-func chatOf(origin, id string) (int64, bool) {
-	rest, ok := strings.CutPrefix(origin, Type+":"+id+":")
-	if !ok {
+// chatOf is the chat of a turn's origin when it is a message of bot id: its chat
+// attribute (false for any origin that is not this bot's).
+func chatOf(origin types.Origin, id string) (int64, bool) {
+	if !origin.Is(Type) || origin.Attr(types.AttrConversation) != id {
 		return 0, false
 	}
-	chat, err := strconv.ParseInt(rest, 10, 64)
+	chat, err := strconv.ParseInt(origin.Attr(types.AttrChat), 10, 64)
 	return chat, err == nil && chat != 0
 }
 

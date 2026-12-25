@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"github.com/gurcuff91/harness/types"
 	"testing"
 )
 
@@ -20,9 +21,11 @@ func (auditMemoryStore) Delete(cwd, slug string, global bool) (bool, error) { re
 
 type auditScheduleStore struct{}
 
-func (auditScheduleStore) Set(slug, cron, prompt, owner, origin string) error { return nil }
-func (auditScheduleStore) Delete(slug, owner string) (bool, error)            { return false, nil }
-func (auditScheduleStore) Entries(owner string) []ScheduleEntry               { return nil }
+func (auditScheduleStore) Set(slug, cron, prompt, owner string, origin types.Origin) error {
+	return nil
+}
+func (auditScheduleStore) Delete(slug, owner string) (bool, error) { return false, nil }
+func (auditScheduleStore) Entries(owner string) []ScheduleEntry    { return nil }
 
 // allBuiltinTools returns every tool the agent can register, built with
 // minimal mocks where a constructor needs a store/executor. This is the same

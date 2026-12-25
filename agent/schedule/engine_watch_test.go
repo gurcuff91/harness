@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"github.com/gurcuff91/harness/types"
 	"sync"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ import (
 // actually watches that owner.
 func TestEngineIgnoresUnwatchedSessions(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("tick", "* * * * *", "run", "sess-A", "")
+	s.Set("tick", "* * * * *", "run", "sess-A", types.Origin{})
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 	// Deliberately never call eng.AddSession("sess-A").
@@ -40,8 +41,8 @@ func TestEngineIgnoresUnwatchedSessions(t *testing.T) {
 // fires, the other is left untouched for someone else.
 func TestEngineFiresOnlyWatchedAmongMultiple(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("a-tick", "* * * * *", "run", "sess-A", "")
-	s.Set("b-tick", "* * * * *", "run", "sess-B", "")
+	s.Set("a-tick", "* * * * *", "run", "sess-A", types.Origin{})
+	s.Set("b-tick", "* * * * *", "run", "sess-B", types.Origin{})
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 	eng.AddSession("sess-A") // sess-B deliberately not watched
@@ -59,7 +60,7 @@ func TestEngineFiresOnlyWatchedAmongMultiple(t *testing.T) {
 // very next evaluate — no restart needed.
 func TestEngineDelSessionStopsFiring(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("tick", "* * * * *", "run", "sess-A", "")
+	s.Set("tick", "* * * * *", "run", "sess-A", types.Origin{})
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 	eng.AddSession("sess-A")
@@ -85,8 +86,8 @@ func TestEngineDelSessionStopsFiring(t *testing.T) {
 // to its initial do-nothing state, even with multiple sessions watched.
 func TestEngineClearSessionsStopsAll(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("a-tick", "* * * * *", "run", "sess-A", "")
-	s.Set("b-tick", "* * * * *", "run", "sess-B", "")
+	s.Set("a-tick", "* * * * *", "run", "sess-A", types.Origin{})
+	s.Set("b-tick", "* * * * *", "run", "sess-B", types.Origin{})
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 	eng.AddSession("sess-A")
@@ -120,7 +121,7 @@ func TestEngineAddSessionIgnoresEmptyString(t *testing.T) {
 // initial state.
 func TestNewEngineStartsWithNoWatchedSessions(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("tick", "* * * * *", "run", "sess-A", "")
+	s.Set("tick", "* * * * *", "run", "sess-A", types.Origin{})
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 
@@ -147,8 +148,8 @@ func TestNewEngineStartsWithNoWatchedSessions(t *testing.T) {
 // own watched owner's schedule.
 func TestTwoEnginesOnSameStoreOnlyFireForTheirOwnWatchedSessions(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("khan-greeting", "* * * * *", "run", "sess-khan", "")
-	s.Set("slack-standup", "* * * * *", "run", "sess-slack", "")
+	s.Set("khan-greeting", "* * * * *", "run", "sess-khan", types.Origin{})
+	s.Set("slack-standup", "* * * * *", "run", "sess-slack", types.Origin{})
 
 	var firedA, firedB []string
 	engA := NewEngine(s, func(sc Schedule) { firedA = append(firedA, sc.Slug) })
@@ -190,7 +191,7 @@ func TestTwoEnginesOnSameStoreOnlyFireForTheirOwnWatchedSessions(t *testing.T) {
 func TestEngineWatchMutationsAreRaceSafeDuringEvaluate(t *testing.T) {
 	s := newTestStore(t)
 	for i := 0; i < 10; i++ {
-		s.Set("tick", "* * * * *", "run", "sess-A", "")
+		s.Set("tick", "* * * * *", "run", "sess-A", types.Origin{})
 	}
 	eng := NewEngine(s, func(Schedule) {})
 

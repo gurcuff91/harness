@@ -380,8 +380,9 @@ func TestOutsideHerdrTheRequestHasNoRule(t *testing.T) {
 	}
 }
 
-// A message typed by the person has no envelope and is delivered as it is: the section never
-// rewrites a prompt, so the same text goes to the model byte for byte.
+// A message typed by the person reaches the model in its <origin type="user"> envelope (every
+// prompt does since v0.144.0) and its text is untouched inside: the Herdr section never rewrites a
+// prompt, and the envelope adds nothing to the body.
 func TestAPersonsPromptIsDeliveredUnchanged(t *testing.T) {
 	m := newScriptedModel(t)
 	isolate(t)
@@ -403,8 +404,8 @@ func TestAPersonsPromptIsDeliveredUnchanged(t *testing.T) {
 	if _, err := sess.PromptAndWait(context.Background(), typed); err != nil {
 		t.Fatal(err)
 	}
-	if _, usr, _ := m.last(); usr != typed {
-		t.Errorf("the person's prompt reached the model as %q, want %q", usr, typed)
+	if _, usr, _ := m.last(); usr != "<origin type=\"user\">\n"+typed+"\n</origin>" {
+		t.Errorf("the person's prompt reached the model as %q, want its text unchanged inside <origin type=\"user\">", usr)
 	}
 }
 

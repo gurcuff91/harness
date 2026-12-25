@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"github.com/gurcuff91/harness/internal/envelope"
 	"strings"
 	"sync"
 	"time"
@@ -101,7 +100,7 @@ func (s *Session) launchSubagent(prompt string, requestedMaxIterations int, read
 // Everything after the run happens in ONE deferred cleanup, always, in this
 // order: cost folded and the sub-agent closed; the result worked out; the name
 // removed from the live list; the stop event emitted; and only THEN the answer
-// delivered — so when the model receives `<subagent … reply>` every frontend
+// delivered — so when the model receives the reply every frontend
 // has already dropped the name.
 func (s *Session) runSubagent(ctx context.Context, cancel context.CancelFunc, name, prompt string, requestedMaxIterations int, readonly bool, model string) {
 	var (
@@ -135,8 +134,8 @@ func (s *Session) runSubagent(ctx context.Context, cancel context.CancelFunc, na
 		if result == types.SubagentCancelled {
 			return
 		}
-		reply := subagentReply(name, text, err)
-		s.Prompt(context.Background(), reply, PromptWithOrigin(subagentOrigin+":"+name), PromptWithDisplayText(subagentDisplay(name, text, err)))
+		reply, result := subagentReply(text, err)
+		s.Prompt(context.Background(), reply, PromptWithOrigin(subagentOrigin, Attr(types.AttrName, name), Attr(types.AttrResult, result)), PromptWithDisplayText(subagentDisplay(name, text, err)))
 	}()
 
 	if hook := s.agent.subagentStartHookForTest; hook != nil {
@@ -215,23 +214,20 @@ func (s *Session) removeSubagent(name string) {
 	}
 }
 
-// escapeSubagentText keeps a sub-agent's text from closing its reply tag or
-// opening another one (`</subagent` → `<\/subagent`, `<subagent` → `<\subagent`).
-// The model reads it as the same text; nothing else changes.
-var escapeSubagentText = envelope.For(subagentOrigin)
-
-// subagentReply is the prompt that carries a sub-agent's answer:
-// `<subagent name="N" reply>TEXT</subagent>`, or, when it failed or ran out of
-// iterations, `<subagent name="N" reply error>REASON\n\nPARTIAL TEXT</subagent>`.
-func subagentReply(name, text string, err error) string {
+// subagentReply is the prompt that carries a sub-agent's answer, and its result:
+// the body is the answer (or, when it failed or ran out of iterations, the
+// reason and the partial text), and result is "ok" or "error". It reaches the
+// model as <origin type="subagent" name="<name>" result="ok|error">; the
+// composer neutralizes <origin in the body (origin.go).
+func subagentReply(text string, err error) (body, result string) {
 	if err == nil {
-		return fmt.Sprintf("<subagent name=%q reply>%s</subagent>", name, escapeSubagentText(text))
+		return text, "ok"
 	}
-	body := err.Error()
+	body = err.Error()
 	if text != "" {
 		body += "\n\n" + text
 	}
-	return fmt.Sprintf("<subagent name=%q reply error>%s</subagent>", name, escapeSubagentText(body))
+	return body, "error"
 }
 
 // cancelSubagents refuses new prompts and sub-agents and cancels every live

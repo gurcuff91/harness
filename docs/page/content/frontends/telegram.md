@@ -49,7 +49,7 @@ With `harness serve`, bind the bot through the API, with the usernames as `ref`:
 - Anyone else gets one notice per chat and user per listening run, explaining how to be added; the list of allowed users is not revealed.
 - The conversation is the bot itself, so one session in one process listens to a bot at a time. Opening a second session on the same bot fails with a conflict.
 
-Each prompt reaches the model as `<telegram chat="…" user="@name">…</telegram>`.
+Each prompt has origin `telegram` with the attributes `conversation` (the bot id), `chat` and `user` (`@name`); the model reads it as `<origin type="telegram" chat="…" conversation="…" user="@name">…</origin>`.
 
 ## Chat commands
 

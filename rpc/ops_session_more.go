@@ -50,7 +50,7 @@ func promptArgs(sess *agent.Session, p SessionPromptParams) ([]agent.PromptOptio
 			return nil, errInvalid("current model does not support images")
 		}
 	}
-	opts := []agent.PromptOption{agent.PromptWithOrigin(p.Origin)}
+	opts := []agent.PromptOption{agent.PromptWithOrigin(p.Origin, agent.OriginAttrsFrom(p.OriginAttrs)...)}
 	if len(p.Images) > 0 {
 		opts = append(opts, agent.PromptWithImages(p.Images...))
 	}

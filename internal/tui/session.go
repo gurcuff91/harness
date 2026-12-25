@@ -513,9 +513,9 @@ func (t *TUI) replayMessages(messages []types.Message, hidden int) {
 					// The persisted origin picks the icon, exactly as the live echo does:
 					// a scheduled or colleague prompt must not read as typed by the user
 					// once the session is reloaded.
-					origin := ""
+					var origin types.Origin
 					if msg.Meta != nil {
-						origin = msg.Meta.Origin
+						origin = types.Origin{Kind: msg.Meta.Origin, Attrs: msg.Meta.OriginAttrs}
 					}
 					// What the live echo showed (a skill's or a sub-agent report's one-line
 					// display), not the whole prompt the model got.

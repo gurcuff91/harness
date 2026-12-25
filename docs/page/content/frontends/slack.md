@@ -51,7 +51,7 @@ With `harness serve`, bind it through the API when creating or resuming a sessio
 
 - In a channel, only messages that mention you (`@you`). In a DM, every message.
 - Your own messages, bot messages and message subtypes such as joins are ignored, except thread replies that were also sent to the channel.
-- Each message reaches the model wrapped in a block that names the sender and conversation, for example `<slack user="U0123" channel="C0456">…</slack>`. A reply inside a thread also carries `thread="<ts of the first message>"`.
+- Each message has origin `slack` with the attributes `conversation` (the channel id) and `user` (the sender id); a reply inside a thread also carries `thread` (the ts of the first message). The model reads it as `<origin type="slack" conversation="C0456" user="U0123">…</origin>`.
 - Attached files are downloaded and given to the model as paths in `<slack-attach …/>` tags; images are also shown to it. Files over 50 MB, programs and installers are skipped, and the model is told why.
 
 ## What it posts

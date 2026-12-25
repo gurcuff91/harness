@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"github.com/gurcuff91/harness/types"
 	"strings"
 	"sync"
 	"testing"
@@ -168,8 +169,8 @@ func TestStaleStreamSubagentEventsAreIgnored(t *testing.T) {
 }
 
 func TestSubagentReplyPromptUsesTheOutsideIcon(t *testing.T) {
-	for _, o := range []string{"subagent:scorpion-hero"} {
-		if got := promptIcon(o, `<subagent name="scorpion-hero" reply>x</subagent>`); got != outsideIcon {
+	for _, o := range []types.Origin{{Kind: "subagent", Attrs: map[string]string{"name": "scorpion-hero", "result": "ok"}}, {Kind: "subagent:scorpion-hero"}} {
+		if got := promptIcon(o, "x"); got != outsideIcon {
 			t.Errorf("icon = %q", got)
 		}
 	}

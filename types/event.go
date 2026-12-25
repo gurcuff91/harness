@@ -139,7 +139,10 @@ type Event struct {
 	TaskResult string
 	TaskExit   int
 	Summary    string // compaction summary (EventCompactEnd)
-	Origin     string // prompt source for EventReceivedPrompt/EventFollowUpStart ("user", "slack:C1", "colleague:x", …)
+	Origin     string // prompt source for EventReceivedPrompt/EventFollowUpStart: its KIND ("user", "slack", "colleague", …)
+	// OriginAttrs are the rest of a prompt's origin (Slack: conversation, thread,
+	// user; a task: name, exit, log; …) — the origin is Origin + OriginAttrs.
+	OriginAttrs map[string]string
 	// MessageIndex is the absolute index of the user message a
 	// EventReceivedPrompt/EventFollowUpStart echoes — already stored when the
 	// event fires, so clients can fetch it (or its images) immediately.

@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/gurcuff91/harness/types"
 	"sort"
 )
 
@@ -29,9 +30,11 @@ type ScheduleEntry struct {
 	Runs    int    `json:"runs,omitempty"`     // how many times it has fired
 	LastRun int64  `json:"last_run,omitempty"` // Unix ms of the last run
 	// Origin is the input-channel conversation the schedule was created from
-	// ("slack:C0123", "telegram:<bot>:<chat>"); a fired prompt goes back there
-	// when the session still listens to it. Empty = created elsewhere.
-	Origin string `json:"origin,omitempty"`
+	// ({slack, conversation=C0123}, {telegram, conversation=<bot>, chat=<chat>});
+	// a fired prompt goes back there when the session still listens to it. Zero =
+	// created elsewhere. A schedule saved by an older harness has the old string
+	// form, read as its kind (types.Origin.UnmarshalJSON): it matches no channel.
+	Origin types.Origin `json:"origin,omitzero"`
 }
 
 // Schedules returns every schedule across all owners, sorted by slug then

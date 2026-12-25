@@ -9,19 +9,16 @@ import (
 
 // The tag format of a Slack channel.
 //
-// Inbound — every prompt is wrapped in ONE block naming who wrote and where
-// (channel is always present, DMs included, since a session may listen to
-// several conversations; thread is present only for a reply inside a thread),
-// with the files the person attached inside it (any
-// kind; an image ALSO travels as a prompt image, and is marked image="true").
-// A file that was not brought in says so, so the model can tell the person:
+// Inbound — a prompt's body is the message plus the files the person
+// attached (any kind; an image ALSO travels as a prompt image, and is marked image="true").
+// A file that was not brought in says so, so the model can tell the person.
+// Who wrote it and where (conversation, thread, user) are the prompt's origin:
 //
-//	<slack user="U0123" channel="C0456" thread="1700000000.000100">
+//	(the session wraps it in <origin type="slack" conversation=… user=…>)
 //	the message
 //	<slack-attach name="report.docx" path="/tmp/123-report.docx"/>
 //	<slack-attach name="shot.png" path="/tmp/124-shot.png" image="true"/>
 //	<slack-attach name="demo.mov" skipped="too large (over 50 MB)"/>
-//	</slack>
 //
 // Outbound — the model asks for a file to be uploaded with a self-closing tag
 // on its own line; it is removed from the posted text:
@@ -30,27 +27,19 @@ import (
 //
 // Images travel as prompt images, without a tag.
 
-// buildPrompt wraps one incoming message in its <slack> block. thread is the
-// ts of the thread's root when the message is a reply inside one ("" for a
-// channel message): the block then carries thread="…", which is what
-// SlackMessages takes to read what the thread is about.
-func buildPrompt(userID, channelID, thread, text string, atts []attachment) string {
-	var b strings.Builder
-	b.WriteString(`<slack user="`)
-	b.WriteString(attr(userID))
-	b.WriteString(`" channel="`)
-	b.WriteString(attr(channelID))
-	if thread != "" {
-		b.WriteString(`" thread="`)
-		b.WriteString(attr(thread))
-	}
-	b.WriteString(`">`)
-	b.WriteByte('\n')
+// buildPrompt is the body of one incoming message: its text and, one per line,
+// the files the person attached (<slack-attach …/>). Where it came from — the
+// channel, the thread and the sender — is the prompt's origin, {slack,
+// conversation, thread, user} (see handleEvent): the session composes it
+// into the <origin> envelope the model reads (agent/origin.go). Slack writes no
+// envelope of its own.
+func buildPrompt(text string, atts []attachment) string {
+	var lines []string
 	if t := strings.TrimSpace(text); t != "" {
-		b.WriteString(escapeBody(t))
-		b.WriteByte('\n')
+		lines = append(lines, escapeBody(t))
 	}
 	for _, a := range atts {
+		var b strings.Builder
 		b.WriteString(`<slack-attach name="`)
 		b.WriteString(attr(a.Name))
 		if a.Path != "" {
@@ -64,18 +53,17 @@ func buildPrompt(userID, channelID, thread, text string, atts []attachment) stri
 			b.WriteString(attr(a.Skipped))
 		}
 		b.WriteString(`"/>`)
-		b.WriteByte('\n')
+		lines = append(lines, b.String())
 	}
-	b.WriteString(`</slack>`)
-	return b.String()
+	return strings.Join(lines, "\n")
 }
 
 // attr escapes a value for a double-quoted attribute.
 func attr(s string) string { return html.EscapeString(s) }
 
-// escapeBody keeps a message from closing its own block or opening another one
-// (a fake sender, a fake attachment): the authority rules rest on what is
-// INSIDE the block.
+// escapeBody keeps a message from forging what only harness writes in a body: an
+// attachment (<slack-attach>) or an upload (<slack-upload>) the person never
+// sent. (The <origin> envelope around it is neutralized by the composer.)
 var escapeBody = envelope.For(Type)
 
 var (
@@ -83,9 +71,10 @@ var (
 	// optional spaces, "/>" or ">").
 	uploadTag = regexp.MustCompile(`<slack-upload\s+path\s*=\s*(?:"([^"]*)"|'([^']*)')\s*/?>`)
 	// inboundTag matches the inbound markup the model may echo back: the
-	// <slack ...> opener, its closer and <slack-attach .../>. Real Slack markup
-	// (<@U…>, <#C…>, <https://…|label>) never starts with "slack".
-	inboundTag = regexp.MustCompile(`</?slack(?:\s[^>]*)?>|<slack-attach\b[^>]*/?>`)
+	// <origin ...> envelope it reads every prompt in, the <slack ...> block
+	// older history carries, their closers and <slack-attach .../>. Real Slack
+	// markup (<@U…>, <#C…>, <https://…|label>) never starts with either word.
+	inboundTag = regexp.MustCompile(`</?(?:slack|origin)(?:\s[^>]*)?>|<slack-attach\b[^>]*/?>`)
 )
 
 // extractUploads returns the paths of every <slack-upload/> in text and the

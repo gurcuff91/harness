@@ -56,20 +56,27 @@ func TestAThreadMessageCarriesItsThread(t *testing.T) {
 	if len(got) != 4 {
 		t.Fatalf("channel prompts = %d, want 4: %+v", len(got), got)
 	}
-	type want struct{ block, origin string }
+	// the thread is an ATTRIBUTE of the origin, not an envelope of Slack's own;
+	// a thread's root and a plain message have none. The conversation is not
+	// the channel's to set: the session stamps it on every delivery.
+	type want struct{ text, thread string }
 	for i, w := range []want{
-		{`<slack user="U1" channel="C111" thread="100.1">` + "\nwhat do you think?\n</slack>", "slack:C111:100.1"},
-		{`<slack user="U1" channel="C111">` + "\nroot\n</slack>", ""},
-		{`<slack user="U1" channel="C111">` + "\nplain\n</slack>", ""},
-		{`<slack user="U1" channel="C111" thread="400.1">` + "\nbroadcast\n</slack>", "slack:C111:400.1"},
+		{"what do you think?", "100.1"},
+		{"root", ""},
+		{"plain", ""},
+		{"broadcast", "400.1"},
 	} {
-		if got[i].Text != w.block || got[i].Origin != w.origin {
-			t.Errorf("prompt %d = %q (origin %q)\nwant %q (origin %q)", i, got[i].Text, got[i].Origin, w.block, w.origin)
+		wantO := types.Origin{}.With(types.AttrUser, "U1")
+		if w.thread != "" {
+			wantO = wantO.With(types.AttrThread, w.thread)
+		}
+		if got[i].Text != w.text || !got[i].Origin.Equal(wantO) {
+			t.Errorf("prompt %d = %q (origin %v)\nwant %q (origin %v)", i, got[i].Text, got[i].Origin, w.text, wantO)
 		}
 	}
 	d := dm.all()[0]
-	if d.Text != `<slack user="U2" channel="D9" thread="700.1">`+"\nin a dm thread\n</slack>" || d.Origin != "slack:D9:700.1" {
-		t.Errorf("dm thread prompt = %q (origin %q)", d.Text, d.Origin)
+	if d.Text != "in a dm thread" || !d.Origin.Equal(types.Origin{}.With(types.AttrUser, "U2").With(types.AttrThread, "700.1")) {
+		t.Errorf("dm thread prompt = %q (origin %v)", d.Text, d.Origin)
 	}
 }
 
@@ -90,26 +97,52 @@ func TestInThread(t *testing.T) {
 }
 
 func TestThreadOfAnOrigin(t *testing.T) {
-	for origin, want := range map[string]string{
-		"slack:C111":           "",
-		"slack:C111:100.1":     "100.1",
-		"slack:C222:100.1":     "", // another conversation
-		"colleague:x":          "",
-		"telegram:C111:100.1":  "",
-		"":                     "",
-		"slack:C111:100.1:odd": "100.1:odd",
+	o := func(kind, conv, thread string) types.Origin {
+		x := types.Origin{Kind: kind}
+		if conv != "" {
+			x = x.With(types.AttrConversation, conv)
+		}
+		if thread != "" {
+			x = x.With(types.AttrThread, thread)
+		}
+		return x
+	}
+	for _, c := range []struct {
+		origin types.Origin
+		want   string
+	}{
+		{o("slack", "C111", ""), ""},
+		{o("slack", "C111", "100.1"), "100.1"},
+		{o("slack", "C222", "100.1"), ""}, // another conversation
+		{o("slack", "", "100.1"), ""},     // no conversation: not this one
+		{o("colleague", "C111", "100.1"), ""},
+		{o("telegram", "C111", "100.1"), ""},
+		{o("slack:C111:100.1", "", ""), ""}, // an old stored string is never parsed
+		{types.Origin{}, ""},
 	} {
-		if got := threadOf(origin, "C111"); got != want {
-			t.Errorf("threadOf(%q) = %q, want %q", origin, got, want)
+		if got := threadOf(c.origin, "C111"); got != c.want {
+			t.Errorf("threadOf(%v) = %q, want %q", c.origin, got, c.want)
 		}
 	}
 }
 
 // ── Output ───────────────────────────────────────────────────────────────
 
-// runTurn feeds the events of one turn answering origin into the channel.
-func runTurn(c *Channel, id, origin string, deltas ...string) {
-	c.HandleEvent(id, types.Event{Type: types.EventReceivedPrompt, Origin: origin})
+// echo is the prompt echo of a turn answering conversation id (and thread, when
+// set), as the session emits it: kind slack, the conversation it stamped, and
+// the channel's own attributes.
+func echo(typ types.EventType, id, thread string) types.Event {
+	attrs := map[string]string{types.AttrConversation: id, types.AttrUser: "U1"}
+	if thread != "" {
+		attrs[types.AttrThread] = thread
+	}
+	return types.Event{Type: typ, Origin: Type, OriginAttrs: attrs}
+}
+
+// runTurn feeds the events of one turn answering a conversation (and thread)
+// into the channel.
+func runTurn(c *Channel, id, thread string, deltas ...string) {
+	c.HandleEvent(id, echo(types.EventReceivedPrompt, id, thread))
 	c.HandleEvent(id, types.Event{Type: types.EventTurnStart})
 	for _, d := range deltas {
 		c.HandleEvent(id, types.Event{Type: types.EventStreamTextDelta, Delta: d})
@@ -130,12 +163,12 @@ func TestTheAnswerStaysInItsThread(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "r.txt")
 	_ = os.WriteFile(file, []byte("x"), 0o600)
 
-	runTurn(c, "C111", "slack:C111:100.1", "in thread A", "\n<slack-upload path=\""+file+"\"/>")
-	c.HandleEvent("C111", types.Event{Type: types.EventReceivedPrompt, Origin: "slack:C111:100.1"})
+	runTurn(c, "C111", "100.1", "in thread A", "\n<slack-upload path=\""+file+"\"/>")
+	c.HandleEvent("C111", echo(types.EventReceivedPrompt, "C111", "100.1"))
 	c.HandleEvent("C111", types.Event{Type: types.EventError, Message: "boom in A"})
 	c.HandleEvent("C111", types.Event{Type: types.EventTurnEnd})
-	runTurn(c, "C111", "slack:C111:200.1", "in thread B")
-	runTurn(c, "C111", "slack:C111", "in the channel")
+	runTurn(c, "C111", "200.1", "in thread B")
+	runTurn(c, "C111", "", "in the channel")
 	// (thread A's text travels as the comment of its upload.)
 	eventually(t, "all posts", func() bool {
 		p, u, _ := f.snapshot()
@@ -181,8 +214,8 @@ func TestAGoneThreadFallsBackToTheChannel(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "r.txt")
 	_ = os.WriteFile(file, []byte("x"), 0o600)
 	// a plain reply and a reply with a file: both fall back
-	runTurn(c, "C111", "slack:C111:100.1", "still answered")
-	runTurn(c, "C111", "slack:C111:100.1", "with a file", "\n<slack-upload path=\""+file+"\"/>")
+	runTurn(c, "C111", "100.1", "still answered")
+	runTurn(c, "C111", "100.1", "with a file", "\n<slack-upload path=\""+file+"\"/>")
 	eventually(t, "the fallback post and upload", func() bool {
 		p, u, _ := f.snapshot()
 		return len(p) == 1 && len(u) == 1
@@ -199,8 +232,8 @@ func TestStoppingClosesEveryThreadPublisher(t *testing.T) {
 	c := New(f.srv.URL, "xoxc-1", "xoxd-1")
 	stop, _ := c.Listen(context.Background(), "C111", func(agent.Inbound) {})
 	f.waitConn()
-	runTurn(c, "C111", "slack:C111:100.1", "last words A")
-	runTurn(c, "C111", "slack:C111:200.1", "last words B")
+	runTurn(c, "C111", "100.1", "last words A")
+	runTurn(c, "C111", "200.1", "last words B")
 	stop() // must not return before both are posted
 	posts, _, _ := f.snapshot()
 	if len(posts) != 2 {
@@ -221,7 +254,7 @@ func TestEventsAfterATurnDoNotReuseItsThread(t *testing.T) {
 	stop, _ := c.Listen(context.Background(), "C111", func(agent.Inbound) {})
 	defer stop()
 	f.waitConn()
-	runTurn(c, "C111", "slack:C111:100.1", "first")
+	runTurn(c, "C111", "100.1", "first")
 	eventually(t, "the first", func() bool { p, _, _ := f.snapshot(); return len(p) == 1 })
 	c.HandleEvent("C111", types.Event{Type: types.EventCompactStart}) // a manual compaction
 	eventually(t, "the notice", func() bool { p, _, _ := f.snapshot(); return len(p) == 2 })
@@ -258,7 +291,7 @@ func TestSlackPostDistinguishesThreads(t *testing.T) {
 		return err
 	}
 	// a turn answering thread 100.1 of C111 is running
-	c.HandleEvent("C111", types.Event{Type: types.EventReceivedPrompt, Origin: "slack:C111:100.1"})
+	c.HandleEvent("C111", echo(types.EventReceivedPrompt, "C111", "100.1"))
 	if err := call(`{"channel":"C111","text":"x","thread":"100.1"}`); err == nil || !strings.Contains(err.Error(), "posted there automatically") || !strings.Contains(err.Error(), "100.1") {
 		t.Errorf("the thread being answered: err = %v, want the refusal naming it", err)
 	}
@@ -274,7 +307,7 @@ func TestSlackPostDistinguishesThreads(t *testing.T) {
 	c.HandleEvent("C111", types.Event{Type: types.EventTurnEnd})
 
 	// a turn answering the CHANNEL: its own thread-less post is refused, a thread of it is fine
-	c.HandleEvent("C111", types.Event{Type: types.EventReceivedPrompt, Origin: "slack:C111"})
+	c.HandleEvent("C111", echo(types.EventReceivedPrompt, "C111", ""))
 	if err := call(`{"channel":"C111","text":"x"}`); err == nil {
 		t.Error("the channel being answered was allowed")
 	}
@@ -441,7 +474,7 @@ func TestTheDirectiveHasTheThreadRule(t *testing.T) {
 	for _, want := range []string{
 		`thread="1700000000.000100"`,
 		"### Threads",
-		"call SlackMessages with that channel and that thread",
+		"call SlackMessages with that conversation and that thread",
 		"Before you answer a message that has a thread attribute",
 		"into the same thread when the message has thread",
 		"into the channel when it has not",

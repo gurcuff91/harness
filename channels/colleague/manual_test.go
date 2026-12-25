@@ -214,7 +214,7 @@ func TestManualSessionThatJoinedAnswersAColleagueAsk(t *testing.T) {
 	}
 	eventually(t, "the asker gets the reply", func() bool {
 		for _, p := range al.prompts() {
-			if strings.HasPrefix(p.Origin, "colleague:"+to) && strings.HasSuffix(p.Origin, "#reply") {
+			if isReply(p, to) {
 				return true
 			}
 		}

@@ -152,7 +152,8 @@ Passed to `Session.Prompt` and `Session.PromptAndWait`.
 | Option | Meaning |
 |---|---|
 | `agent.PromptWithImages(imgs...)` | Attach images (`types.ImageData{MimeType, Base64}`). |
-| `agent.PromptWithOrigin(origin)` | Tag the prompt's source; echoed as `Event.Origin`, live only. An empty string keeps the default. |
+| `agent.PromptWithOrigin(kind, attrs...)` | Tag the prompt's source: a kind plus optional `agent.Attr(name, value)` attributes; the model reads it as `<origin type="kind" …>`, echoed as `Event.Origin`/`Event.OriginAttrs`. An empty kind keeps the default. |
+| `agent.PromptWithOriginValue(origin)` | The same from a `types.Origin{Kind, Attrs}`. |
 | `agent.PromptWithOriginUser()` | Tag as user-originated (the default, `agent.OriginUser`). |
 | `agent.PromptWithDisplayText(text)` | Change what observers see echoed; the model still receives the full text. |
 

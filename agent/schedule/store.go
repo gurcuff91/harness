@@ -9,6 +9,7 @@ package schedule
 
 import (
 	"fmt"
+	"github.com/gurcuff91/harness/types"
 	"regexp"
 	"time"
 
@@ -26,8 +27,8 @@ type Schedule struct {
 	Runs    int    // audit: how many times it has fired
 	LastRun int64  // audit: Unix ms of the last run
 	// Origin is the input-channel conversation the schedule was created from
-	// (see config.ScheduleEntry.Origin); empty when created elsewhere.
-	Origin string
+	// (see config.ScheduleEntry.Origin); zero when created elsewhere.
+	Origin types.Origin
 }
 
 // parser accepts standard 5-field cron plus @daily/@hourly/@every descriptors.
@@ -44,8 +45,8 @@ var slugRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // ValidateSlug says whether slug is a plain identifier (letters, digits, '.',
 // '_' and '-', starting with a letter or a digit, at most MaxSlugLen). A fired
-// schedule reaches the model wrapped in <scheduled slug="…">, so a slug with a
-// quote or a newline would put text of its own around the prompt.
+// schedule reaches the model as <origin type="schedule" slug="…">, and is listed
+// by slug: a slug with a quote or a newline would put text of its own there.
 func ValidateSlug(slug string) error {
 	if len(slug) > MaxSlugLen {
 		return fmt.Errorf("schedule: invalid slug: longer than %d characters", MaxSlugLen)
@@ -132,7 +133,7 @@ func (s *Store) UpdateSchedule(
 // expression. owner is the session id the fired prompt is routed to (empty for
 // single-session frontends); origin is the channel conversation it was created
 // from ("" for none). Runs and LastRun are preserved across edits.
-func (s *Store) Set(slug, spec, prompt, owner, origin string) error {
+func (s *Store) Set(slug, spec, prompt, owner string, origin types.Origin) error {
 	if slug == "" {
 		return fmt.Errorf("schedule: slug is required")
 	}

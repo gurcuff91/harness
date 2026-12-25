@@ -442,7 +442,7 @@
           "type": "integer"
         },
         "origin": {
-          "type": "string"
+          "$ref": "#/$defs/Origin"
         },
         "owner": {
           "type": "string"
@@ -1208,6 +1208,12 @@
         },
         "origin": {
           "type": "string"
+        },
+        "origin_attrs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         }
       },
       "type": "object"
@@ -1325,6 +1331,23 @@
       ],
       "type": "object"
     },
+    "Origin": {
+      "properties": {
+        "attrs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
     "ProfileConfig": {
       "properties": {
         "directives": {
@@ -1409,6 +1432,12 @@
         },
         "origin": {
           "type": "string"
+        },
+        "origin_attrs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "queued_at": {
           "format": "date-time",
@@ -1989,6 +2018,12 @@
         },
         "origin": {
           "type": "string"
+        },
+        "origin_attrs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "text": {
           "type": "string"
@@ -2888,6 +2923,12 @@
           "origin": {
             "type": "string"
           },
+          "origin_attrs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "session_id": {
             "type": "string"
           },
@@ -2922,6 +2963,12 @@
           },
           "origin": {
             "type": "string"
+          },
+          "origin_attrs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           },
           "session_id": {
             "type": "string"

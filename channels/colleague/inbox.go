@@ -86,10 +86,10 @@ func (in *inbox) handle(conn net.Conn) {
 		_, _ = conn.Write(append(line, '\n'))
 		return
 	case kindAsk:
-		text = wrap(m.From, false, m.Text)
+		text = escapeBody(strings.TrimSpace(m.Text))
 		display = messageDisplay(m.From, "ask", m.Text)
 	case kindReply:
-		text = wrap(m.From, true, m.Text)
+		text = escapeBody(strings.TrimSpace(m.Text))
 		display = messageDisplay(m.From, "reply", m.Text)
 	default:
 		respond(conn, fmt.Errorf("unknown message kind %q", m.Kind))
@@ -100,44 +100,34 @@ func (in *inbox) handle(conn net.Conn) {
 	respond(conn, nil)
 }
 
-// wrap puts a colleague's message in its tag. The sender is a checked id
-// (a-z0-9-), so it needs no escaping.
-func wrap(from string, reply bool, text string) string {
-	open := `<colleague from="` + from + `"`
-	if reply {
-		open += ` reply`
-	}
-	return open + ">\n" + escapeBody(strings.TrimSpace(text)) + "\n</colleague>"
-}
-
-// escapeBody keeps a colleague's text from closing its own tag or opening
-// another one (a fake reply from a different colleague).
+// escapeBody keeps a colleague's text from forging what is not its own (the
+// <origin> envelope around it is neutralized by the composer).
 var escapeBody = envelope.For(Type)
 
-// kindOrigin is the prompt origin of a message: "colleague:<sender>" for an
-// ask; a reply's carries a marker so its turn sends nothing back.
-func kindOrigin(kind, from string) string {
+// kindOrigin is what the channel knows of where a message came from: its
+// sender, and reply="true" for a reply — the marker that makes its turn send
+// nothing back. The session stamps the kind and this session's own colleague
+// id as the conversation.
+func kindOrigin(kind, from string) types.Origin {
+	o := types.Origin{}.With(types.AttrFrom, from)
 	if kind == kindReply {
-		return Type + ":" + from + replySuffix
+		o = o.With(types.AttrReply, "true")
 	}
-	return Type + ":" + from
+	return o
 }
 
-// OwnsOrigin implements agent.SenderOrigins: a colleague's QUESTION
-// ("colleague:<sender>") belongs to this conversation, also when it was not
-// delivered in this run — a schedule that colleague asked for fires back with
-// it, and its answer is sent to the colleague. A reply never does (its turn
-// sends nothing back, so nothing may be scheduled to it).
-func (c *Channel) OwnsOrigin(_, origin string) bool { return askerOf(origin) != "" }
-
-// replySuffix marks the origin of a reply's turn (display stays "colleague:…").
-const replySuffix = "#reply"
+// OwnsOrigin implements agent.SenderOrigins: a colleague's QUESTION ({colleague,
+// from=<sender>}) belongs to this conversation, also when it was not delivered
+// in this run — a schedule that colleague asked for fires back with it, and its
+// answer is sent to the colleague. A reply never does (its turn sends nothing
+// back, so nothing may be scheduled to it).
+func (c *Channel) OwnsOrigin(_ string, origin types.Origin) bool { return askerOf(origin) != "" }
 
 // askerOf is who must get this turn's answer: the sender of an ASK, nobody
 // for a reply (that is what makes a loop impossible) or for any other origin.
-func askerOf(origin string) string {
-	from, ok := strings.CutPrefix(origin, Type+":")
-	if !ok || strings.HasSuffix(from, replySuffix) || checkID(from) != nil {
+func askerOf(origin types.Origin) string {
+	from := origin.Attr(types.AttrFrom)
+	if !origin.Is(Type) || origin.Attr(types.AttrReply) != "" || checkID(from) != nil {
 		return ""
 	}
 	return from
@@ -184,7 +174,7 @@ func (in *inbox) handleEvent(e types.Event) {
 	case types.EventReceivedPrompt, types.EventFollowUpStart:
 		in.asker, in.err = "", ""
 		in.text.Reset()
-		in.asker = askerOf(e.Origin)
+		in.asker = askerOf(e.PromptOrigin())
 	case types.EventStreamTextDelta:
 		in.text.WriteString(e.Delta)
 	case types.EventStreamTextEnd, types.EventToolCall:

@@ -974,6 +974,7 @@ Sends a message and waits for the turn's final text. Returns early (empty text) 
 | `id` | string |  |
 | `images` | array of `ImageData` (optional) |  |
 | `origin` | string (optional) |  |
+| `origin_attrs` | map of string (optional) |  |
 | `text` | string |  |
 
 **Result (`SessionAskResult`):**
@@ -1214,6 +1215,7 @@ Sends a message to an open session; answers at once ('started', or 'queued' behi
 | `id` | string |  |
 | `images` | array of `ImageData` (optional) |  |
 | `origin` | string (optional) |  |
+| `origin_attrs` | map of string (optional) |  |
 | `text` | string |  |
 
 **Result (`SessionPromptResult`):**
@@ -1738,6 +1740,7 @@ An immediate prompt was received (also the echo of prompts from other origins).
 | `images` | array of any (optional) |  |
 | `message_index` | integer |  |
 | `origin` | string |  |
+| `origin_attrs` | map of string (optional) |  |
 | `session_id` | string |  |
 | `text` | string |  |
 | `type` | `received_prompt` |  |
@@ -1753,6 +1756,7 @@ A queued prompt is about to be processed.
 | `images` | array of any (optional) |  |
 | `message_index` | integer |  |
 | `origin` | string |  |
+| `origin_attrs` | map of string (optional) |  |
 | `session_id` | string |  |
 | `text` | string |  |
 | `type` | `follow_up_start` |  |

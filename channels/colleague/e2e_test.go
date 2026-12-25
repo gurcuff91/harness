@@ -73,13 +73,14 @@ func newScriptedModel(t *testing.T) *scriptedModel {
 			b, _ := json.Marshal(map[string]string{"content": s})
 			chunk(string(b))
 		}
+		kind, attrs, body := parseOrigin(last)
 		switch {
 		case lastRole == "tool" && strings.Contains(fmt.Sprint(req.Messages), "use a tool"):
 			text("FINAL AFTER TOOL")
 		case lastRole == "tool":
 			text("asked") // after ColleagueAsk returned: end the turn
-		case strings.HasPrefix(last, "ASK "): // "ASK <to>: <question>"
-			to, q, _ := strings.Cut(strings.TrimPrefix(last, "ASK "), ": ")
+		case strings.HasPrefix(body, "ASK "): // "ASK <to>: <question>"
+			to, q, _ := strings.Cut(strings.TrimPrefix(body, "ASK "), ": ")
 			args, _ := json.Marshal(map[string]string{"colleague": to, "prompt": q})
 			call, _ := json.Marshal(map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "c1", "type": "function",
 				"function": map[string]any{"name": "ColleagueAsk", "arguments": string(args)}}}})
@@ -94,10 +95,9 @@ func newScriptedModel(t *testing.T) *scriptedModel {
 			chunk(string(call))
 		case strings.Contains(last, "REPORT STATUS"):
 			text("STATUS IS GREEN")
-		case strings.Contains(last, "reply>"):
+		case kind == "colleague" && attrs["reply"] == "true":
 			text("THANKS")
-		case strings.HasPrefix(last, "<colleague from="):
-			body := strings.TrimSuffix(last[strings.Index(last, ">\n")+2:], "\n</colleague>")
+		case kind == "colleague" && attrs["from"] != "":
 			if strings.Contains(body, "use a tool") {
 				// commentary, then a tool: the commentary is not the answer
 				b, _ := json.Marshal(map[string]any{"content": "LET ME CHECK", "tool_calls": []any{map[string]any{"index": 0, "id": "b1", "type": "function",
@@ -171,7 +171,7 @@ func TestTwoColleaguesTalk(t *testing.T) {
 	}
 	eventually(t, "scorpion receives raiden's reply", func() bool {
 		for _, p := range sl.prompts() {
-			if p.Origin == "colleague:"+rID+"#reply" {
+			if isReply(p, rID) {
 				return true
 			}
 		}
@@ -179,21 +179,23 @@ func TestTwoColleaguesTalk(t *testing.T) {
 	})
 	// raiden got the question from scorpion, with scorpion as origin
 	rp := rl.prompts()
-	if len(rp) != 1 || rp[0].Origin != "colleague:"+sID || rp[0].Output != "colleague:"+sID+" ask (1 line)" || !strings.Contains(storedReplyText(raiden, rp[0].Origin), "what is your module path?") {
+	if len(rp) != 1 || !isAsk(rp[0], sID) || rp[0].Output != "colleague:"+sID+" ask (1 line)" || !strings.Contains(storedText(raiden, func(o types.Origin) bool { return o.Attr(types.AttrFrom) == sID }), "what is your module path?") {
 		t.Fatalf("raiden's prompts = %+v", rp)
 	}
 	// the reply carries raiden's final answer
 	var echo string
 	for _, p := range sl.prompts() {
-		if p.Origin == "colleague:"+rID+"#reply" {
+		if isReply(p, rID) {
 			echo = p.Output
 		}
 	}
 	if echo != "colleague:"+rID+" reply (1 line)" {
 		t.Errorf("the reply is echoed as %q, want the one-line display", echo)
 	}
-	reply := storedReplyText(scorpion, "colleague:"+rID+"#reply")
-	if !strings.Contains(reply, `<colleague from="`+rID+`" reply>`) || !strings.Contains(reply, "ANSWER: what is your module path?") {
+	reply := storedText(scorpion, func(o types.Origin) bool {
+		return o.Is(Type) && o.Attr(types.AttrFrom) == rID && o.Attr(types.AttrReply) == "true"
+	})
+	if strings.Contains(reply, "<colleague") || strings.Contains(reply, "<origin") || !strings.Contains(reply, "ANSWER: what is your module path?") {
 		t.Errorf("reply = %q", reply)
 	}
 	// No loop: once scorpion's reply turn has ended (its THANKS), give it time
@@ -263,16 +265,23 @@ func TestAReplyToAColleagueThatLeftIsLost(t *testing.T) {
 }
 
 func TestAskerOf(t *testing.T) {
-	for origin, want := range map[string]string{
-		"colleague:scorpion-hero":       "scorpion-hero",
-		"colleague:scorpion-hero#reply": "",
-		"colleague:../x":                "",
-		"slack:C1":                      "",
-		"user":                          "",
-		"":                              "",
+	ask := func(from string) types.Origin { return types.Origin{Kind: Type}.With(types.AttrFrom, from) }
+	for _, c := range []struct {
+		origin types.Origin
+		want   string
+	}{
+		{ask("scorpion-hero"), "scorpion-hero"},
+		{ask("scorpion-hero").With(types.AttrSchedule, "daily"), "scorpion-hero"},
+		{ask("scorpion-hero").With(types.AttrReply, "true"), ""},
+		{ask("../x"), ""},
+		{types.Origin{Kind: Type}, ""},
+		{types.Origin{Kind: "slack"}.With(types.AttrFrom, "scorpion-hero"), ""},
+		{types.Origin{Kind: "colleague:scorpion-hero"}, ""}, // an old stored string is history, never parsed
+		{types.Origin{Kind: "user"}, ""},
+		{types.Origin{}, ""},
 	} {
-		if got := askerOf(origin); got != want {
-			t.Errorf("askerOf(%q) = %q, want %q", origin, got, want)
+		if got := askerOf(c.origin); got != c.want {
+			t.Errorf("askerOf(%v) = %q, want %q", c.origin, got, c.want)
 		}
 	}
 }
@@ -582,8 +591,8 @@ func TestAScheduleAColleagueAskedForAnswersThatColleague(t *testing.T) {
 		}
 		return false
 	})
-	if stored.Origin != "colleague:"+rID {
-		t.Fatalf("schedule origin = %q, want colleague:%s", stored.Origin, rID)
+	if !stored.Origin.Is(Type) || stored.Origin.Attr(types.AttrFrom) != rID || stored.Origin.Attr(types.AttrReply) != "" {
+		t.Fatalf("schedule origin = %v, want colleague from=%s", stored.Origin, rID)
 	}
 	eventually(t, "the scheduling turn is over on both sides", func() bool {
 		return !scorpion.IsBusy() && !raiden.IsBusy() && len(rl.prompts()) >= 1
@@ -594,7 +603,7 @@ func TestAScheduleAColleagueAskedForAnswersThatColleague(t *testing.T) {
 	a.FireScheduleForTest(stored)
 	eventually(t, "raiden receives the scheduled answer", func() bool {
 		for _, p := range rl.prompts()[repliesBefore:] {
-			if p.Origin == "colleague:"+sID+"#reply" && strings.Contains(storedReplyText(raiden, p.Origin), "STATUS IS GREEN") {
+			if isReply(p, sID) && strings.Contains(storedText(raiden, func(o types.Origin) bool { return o.Attr(types.AttrFrom) == sID && o.Attr(types.AttrReply) == "true" }), "STATUS IS GREEN") {
 				return true
 			}
 		}
@@ -602,12 +611,12 @@ func TestAScheduleAColleagueAskedForAnswersThatColleague(t *testing.T) {
 	})
 	var fired types.Event
 	for _, p := range sl.prompts() {
-		if strings.HasPrefix(strings.TrimSpace(p.Output), "<scheduled slug=") {
+		if p.PromptOrigin().Attr(types.AttrSchedule) == slug {
 			fired = p
 		}
 	}
-	if fired.Origin != "colleague:"+rID {
-		t.Errorf("the fired turn's origin = %q, want the colleague's", fired.Origin)
+	if !isAsk(fired, rID) {
+		t.Errorf("the fired turn's origin = %v, want the colleague's question", fired.PromptOrigin())
 	}
 	// No loop: raiden's reply turn sends nothing back.
 	eventually(t, "settled", func() bool { return !scorpion.IsBusy() && !raiden.IsBusy() })
@@ -627,16 +636,4 @@ func schedStore(t *testing.T) *schedule.Store {
 		t.Fatalf("schedule store: %v", err)
 	}
 	return st
-}
-
-// storedReplyText is the full text of the last stored user message with origin:
-// the echo only shows the one-line display, the log keeps everything.
-func storedReplyText(s *agent.Session, origin string) string {
-	var text string
-	for _, m := range s.AllMessages() {
-		if m.Role == types.RoleUser && m.Meta != nil && m.Meta.Origin == origin && len(m.Parts) > 0 {
-			text = m.Parts[0].Text
-		}
-	}
-	return text
 }

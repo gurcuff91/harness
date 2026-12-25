@@ -105,7 +105,7 @@ Open the stream **before** sending the prompt: a prompt's echo is an event on th
 | `DeleteSession(id)` | Delete a stored session. |
 | `StopSession(id)` | Cancel the running turn. |
 | `GetMessages(id)`, `GetMessagesWith(id, client.MessagesOptions{...})` | History; the second reads a window of it. |
-| `GetSessionContext(id)`, `GetSessionInfo(id)`, `GetSystemPrompt(id)`, `GetSessionTools(id)` | Introspection. `GetSessionInfo` also lists the queued prompts (`Queue`: full text, display text, origin, image count, arrival time). |
+| `GetSessionContext(id)`, `GetSessionInfo(id)`, `GetSystemPrompt(id)`, `GetSessionTools(id)` | Introspection. `GetSessionInfo` also lists the queued prompts (`Queue`: full text, display text, origin and its attributes, image count, arrival time). |
 | `GetMessageImage(id, index, n)` | The bytes of the n-th image of a message. |
 
 Session options have the same names as in the agent: `client.SessionWithChannels(types.InputChannel{...})` and `client.SessionWithEnabledProfiles(names...)`. Profiles use PATCH semantics: not passed leaves the binding unchanged, names replace it, passing none removes all. An unknown profile name or channel is a 400; a conversation another session already listens to is a 409.
@@ -115,7 +115,7 @@ A returned `client.Session` carries `Channels`, `MissingProfiles` and `ModelFall
 ## Prompts
 
 ```go
-c.SendPrompt(id, "text", client.PromptWithOrigin("my-app")) // *Status: Code "started" or "queued"
+c.SendPrompt(id, "text", client.PromptWithOrigin("my-app", client.Attr("ticket", "42"))) // *Status: Code "started" or "queued"
 c.SendPromptWithImages(id, "describe", images)               // images: []types.ImageData
 c.Ask(id, "question", 5*time.Minute)                         // blocks for the final text; timeout 0 = no timeout
 c.AskWithImages(id, "describe", images, 5*time.Minute)
@@ -128,6 +128,8 @@ c.AskWithImages(id, "describe", images, 5*time.Minute)
 `StreamEvents(ctx, id)` returns `<-chan client.Event`. The channel closes when `ctx` is cancelled or the server ends the stream. `Event` is one flat struct; `Type` selects which fields are set. The type strings are:
 
 `turn_start`, `turn_end`, `loop_start`, `loop_end`, `text`, `text_end`, `thinking`, `thinking_end`, `tool_start`, `tool_args`, `tool_call`, `tool_result`, `tokens`, `error`, `retry`, `max_iterations_reached`, `received_prompt`, `follow_up_start`, `compact_start`, `compact_end`, `stop`.
+
+`received_prompt` and `follow_up_start` carry the prompt's `Origin` (its kind) and `OriginAttrs`.
 
 `ev.Raw` holds the original JSON payload, unmodified, for passthrough. Do not block the consumer: read the channel continuously.
 

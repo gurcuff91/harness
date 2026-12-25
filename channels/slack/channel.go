@@ -17,7 +17,7 @@ import (
 )
 
 // Type is this channel's name: the InputChannel type and the prefix of its
-// prompts' origin ("slack:C0123").
+// prompts' origin kind (conversation = the channel id).
 const Type = "slack"
 
 // Option configures a Channel.
@@ -302,13 +302,13 @@ func (c *Channel) handleEvent(ctx context.Context, evt *RTMEvent) {
 	}
 	c.logger.Info("slack-channel", "prompt", "channel", evt.Channel, "thread", evt.ThreadTS, "user", evt.User,
 		"text", oneLine(text, 200), "images", len(images), "files", len(atts))
-	thread := ""
-	origin := ""
+	// The origin's thread (only when the message is a reply inside one) and its
+	// sender; the session stamps the conversation itself.
+	origin := types.Origin{}.With(types.AttrUser, evt.User)
 	if evt.InThread() {
-		thread = evt.ThreadTS
-		origin = agent.ChannelOrigin(Type, evt.Channel+":"+thread)
+		origin = origin.With(types.AttrThread, evt.ThreadTS)
 	}
-	deliver(agent.Inbound{Text: buildPrompt(evt.User, evt.Channel, thread, text, atts), Images: images, Origin: origin})
+	deliver(agent.Inbound{Text: buildPrompt(text, atts), Images: images, Origin: origin})
 }
 
 // sendTyping shows the typing indicator in a conversation (Slack clears it
@@ -331,7 +331,7 @@ func (c *Channel) sendTyping(id string) {
 func (c *Channel) HandleEvent(id string, evt types.Event) {
 	switch evt.Type {
 	case types.EventReceivedPrompt, types.EventFollowUpStart:
-		thread := threadOf(evt.Origin, id)
+		thread := threadOf(evt.PromptOrigin(), id)
 		c.turnMu.Lock()
 		c.inTurn[id] = thread
 		c.turnMu.Unlock()
@@ -422,12 +422,12 @@ func (r threadRef) key() string {
 	return r.id + ":" + r.thread
 }
 
-// threadOf reads the thread out of a turn's origin "slack:<id>:<thread_ts>"
-// for conversation id; "" for "slack:<id>" (a channel message) or any other.
-func threadOf(origin, id string) string {
-	rest, ok := strings.CutPrefix(origin, Type+":"+id+":")
-	if !ok {
+// threadOf is the thread of a turn's origin when it is a message of
+// conversation id: its thread attribute ("" for a channel message, and for any
+// origin that is not this conversation's).
+func threadOf(origin types.Origin, id string) string {
+	if !origin.Is(Type) || origin.Attr(types.AttrConversation) != id {
 		return ""
 	}
-	return rest
+	return origin.Attr(types.AttrThread)
 }

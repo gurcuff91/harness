@@ -4,23 +4,21 @@ import (
 	"github.com/gurcuff91/harness/internal/envelope"
 	"html"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
 // The tag format of the Telegram channel.
 //
-// Inbound — every prompt is ONE block naming the chat and the sender, with the
-// files the person attached inside it (any kind; an image ALSO travels as a
+// Inbound — a prompt's body is the message plus the files the person attached
+// (any kind; an image ALSO travels as a
 // prompt image, and is marked image="true"). A file that was not brought in
-// says so:
+// says so. The chat and the sender are the prompt's origin:
 //
-//	<telegram chat="123" user="@gus">
+//	(the session wraps it in <origin type="telegram" chat=… user=…>)
 //	the message
 //	<telegram-attach name="report.pdf" path="/tmp/123-report.pdf"/>
 //	<telegram-attach name="photo.jpg" path="/tmp/124-photo.jpg" image="true"/>
 //	<telegram-attach name="movie.mp4" skipped="too large (over 20 MB)"/>
-//	</telegram>
 //
 // Outbound — the model asks for a file to be sent with a self-closing tag on
 // its own line; it is removed from the posted text:
@@ -35,20 +33,18 @@ type attachment struct {
 	Image   bool
 }
 
-// buildPrompt wraps one incoming message in its <telegram> block.
-func buildPrompt(chatID int64, username, text string, atts []attachment) string {
-	var b strings.Builder
-	b.WriteString(`<telegram chat="`)
-	b.WriteString(strconv.FormatInt(chatID, 10))
-	b.WriteString(`" user="@`)
-	b.WriteString(attr(username))
-	b.WriteString(`">`)
-	b.WriteByte('\n')
+// buildPrompt is the body of one incoming message: its text and, one per line,
+// the files the person sent (<telegram-attach …/>). Where it came from — the
+// bot, the chat and the sender — is the prompt's origin, {telegram,
+// conversation, chat, user} (see handleUpdate): the session composes it into the
+// <origin> envelope the model reads. Telegram writes no envelope of its own.
+func buildPrompt(text string, atts []attachment) string {
+	var lines []string
 	if t := strings.TrimSpace(text); t != "" {
-		b.WriteString(escapeBody(t))
-		b.WriteByte('\n')
+		lines = append(lines, escapeBody(t))
 	}
 	for _, a := range atts {
+		var b strings.Builder
 		b.WriteString(`<telegram-attach name="`)
 		b.WriteString(attr(a.Name))
 		if a.Path != "" {
@@ -62,24 +58,25 @@ func buildPrompt(chatID int64, username, text string, atts []attachment) string 
 			b.WriteString(attr(a.Skipped))
 		}
 		b.WriteString(`"/>`)
-		b.WriteByte('\n')
+		lines = append(lines, b.String())
 	}
-	b.WriteString(`</telegram>`)
-	return b.String()
+	return strings.Join(lines, "\n")
 }
 
 func attr(s string) string { return html.EscapeString(s) }
 
-// escapeBody keeps a message from closing its own block or opening another one
-// (a fake sender, a fake attachment): the authority rules rest on what is
-// INSIDE the block.
+// escapeBody keeps a message from forging what only harness writes in a body: an
+// attachment (<telegram-attach>) or an upload (<telegram-upload>) the person
+// never sent. (The <origin> envelope around it is neutralized by the composer.)
 var escapeBody = envelope.For(Type)
 
 var (
 	// uploadTag matches <telegram-upload path="..."/> (either quotes, "/>" or ">").
 	uploadTag = regexp.MustCompile(`<telegram-upload\s+path\s*=\s*(?:"([^"]*)"|'([^']*)')\s*/?>`)
-	// inboundTag matches the inbound markup the model may echo back.
-	inboundTag = regexp.MustCompile(`</?telegram(?:\s[^>]*)?>|<telegram-attach\b[^>]*/?>`)
+	// inboundTag matches the inbound markup the model may echo back: the
+	// <origin ...> envelope, the <telegram ...> block of older history, and
+	// <telegram-attach .../>.
+	inboundTag = regexp.MustCompile(`</?(?:telegram|origin)(?:\s[^>]*)?>|<telegram-attach\b[^>]*/?>`)
 )
 
 // extractUploads returns the paths of every <telegram-upload/> in text and the

@@ -554,16 +554,16 @@ func TestAdminSchedules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Set("b-job", "@daily", "do b", "owner2", ""); err != nil {
+	if err := st.Set("b-job", "@daily", "do b", "owner2", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Set("a-job", "*/5 * * * *", "do a", "owner1", "slack:C1"); err != nil {
+	if err := st.Set("a-job", "*/5 * * * *", "do a", "owner1", types.Origin{Kind: "slack", Attrs: map[string]string{"conversation": "C1"}}); err != nil {
 		t.Fatal(err)
 	}
 	var all AdminSchedulesListResult
 	c.must("admin/schedules/list", nil, &all)
 	if len(all.Schedules) != 2 || all.Schedules[0].Slug != "a-job" || all.Schedules[0].Cron != "*/5 * * * *" ||
-		all.Schedules[0].Owner != "owner1" || all.Schedules[0].Origin != "slack:C1" {
+		all.Schedules[0].Owner != "owner1" || all.Schedules[0].Origin == nil || all.Schedules[0].Origin.Kind != "slack" || all.Schedules[0].Origin.Attr("conversation") != "C1" || all.Schedules[1].Origin != nil {
 		t.Fatalf("all = %+v", all)
 	}
 	raw, _ = c.call("admin/schedules/list", AdminSchedulesListParams{Owner: "owner2"})

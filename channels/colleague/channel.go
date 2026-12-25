@@ -28,7 +28,7 @@ import (
 )
 
 // Type is this channel's name: the InputChannel type and the prefix of its
-// prompts' origin ("colleague:<id>").
+// prompts' origin kind (from = the sender, reply = "true" for an answer).
 const Type = "colleague"
 
 // autoID is the reference that asks for a fresh random id, not claimed by a

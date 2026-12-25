@@ -704,15 +704,34 @@ func (c *Client) StopSession(id string) (*Status, error) {
 // PromptOption configures a SendPrompt/SendPromptWithImages/Ask call.
 type PromptOption func(map[string]any)
 
-// PromptWithOrigin tags the prompt with where it came from — any short string:
-// a frontend's name ("telegram", "slack", "acp"), your own ("kaiban"), or
-// "user" (the default). Echoed back on the session's
-// received_prompt / follow_up_start events (Event.Origin) so every frontend
-// watching the session can render it ("via Slack"). Live only, not stored.
-func PromptWithOrigin(origin string) PromptOption {
+// OriginAttr is one named attribute of a prompt's origin.
+type OriginAttr struct{ Name, Value string }
+
+// Attr builds an OriginAttr: PromptWithOrigin("kaiban", Attr("id", "gus@kaiban.io")).
+func Attr(name, value string) OriginAttr { return OriginAttr{Name: name, Value: value} }
+
+// PromptWithOrigin says where the prompt came from: a kind — a plain word, a
+// frontend's name ("acp"), your own ("kaiban"), or "user" (the default) — and
+// named attributes for the rest. Stored with the message, echoed on the
+// session's received_prompt / follow_up_start events (Event.Origin,
+// Event.OriginAttrs), and what the model reads as the prompt's
+// <origin type="<kind>" k="v"…> envelope. An empty kind keeps the default.
+func PromptWithOrigin(kind string, attrs ...OriginAttr) PromptOption {
 	return func(body map[string]any) {
-		if origin != "" {
-			body["origin"] = origin
+		if kind == "" {
+			return
+		}
+		body["origin"] = kind
+		if len(attrs) > 0 {
+			m := make(map[string]string, len(attrs))
+			for _, a := range attrs {
+				if a.Name != "" && a.Value != "" {
+					m[a.Name] = a.Value
+				}
+			}
+			if len(m) > 0 {
+				body["origin_attrs"] = m
+			}
 		}
 	}
 }

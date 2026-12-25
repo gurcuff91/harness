@@ -123,7 +123,7 @@ func (p *echoProvider) CompleteStream(_ context.Context, req *types.Request, cb 
 	last := ""
 	for _, m := range req.Messages {
 		if m.Role == types.RoleUser && len(m.Parts) > 0 {
-			last = m.Parts[0].Text
+			last = unwrapOrigin(m.Parts[0].Text) // answer the prompt, not its envelope
 		}
 	}
 	out := "answer to " + last
@@ -207,8 +207,8 @@ func TestChannelTurnsGoToTheirConversationOnly(t *testing.T) {
 	if got := textOf(evs); got != "answer to hi from two" {
 		t.Errorf("TWO got text %q", got)
 	}
-	if evs[0].Type != types.EventReceivedPrompt || evs[0].Origin != "fake:TWO" {
-		t.Errorf("first event = %v origin %q, want the prompt echo with origin fake:TWO", evs[0].Type, evs[0].Origin)
+	if evs[0].Type != types.EventReceivedPrompt || evs[0].Origin != "fake" || evs[0].OriginAttrs["conversation"] != "TWO" {
+		t.Errorf("first event = %v origin %q %v, want the prompt echo with origin {fake, conversation=TWO}", evs[0].Type, evs[0].Origin, evs[0].OriginAttrs)
 	}
 	if strings.Contains(textOf(evs), "from the user") {
 		t.Error("the terminal turn leaked into the channel")
@@ -228,14 +228,14 @@ func TestChannelTurnsGoToTheirConversationOnly(t *testing.T) {
 		t.Error("a later user turn reached the channel")
 	}
 	// The origin is persisted with the message, like any other origin.
-	var origin string
+	var meta *types.MessageMeta
 	for _, m := range sess.AllMessages() {
-		if m.Role == types.RoleUser && m.Meta != nil && strings.HasPrefix(m.Meta.Origin, "fake:") {
-			origin = m.Meta.Origin
+		if m.Role == types.RoleUser && m.Meta != nil && m.Meta.Origin == "fake" {
+			meta = m.Meta
 		}
 	}
-	if origin != "fake:TWO" {
-		t.Errorf("persisted origin = %q", origin)
+	if meta == nil || meta.OriginAttrs["conversation"] != "TWO" {
+		t.Errorf("persisted origin = %+v", meta)
 	}
 }
 
@@ -414,15 +414,16 @@ func TestNoChannelsNoCost(t *testing.T) {
 func TestTapFollowsEachTurnsOrigin(t *testing.T) {
 	ch := newFakeChannel("fake")
 	b := &boundChannel{ch: ch, id: "C1"}
-	sc := &sessionChannels{byOrigin: map[string]*boundChannel{"fake:C1": b}}
-	sc.tap(types.Event{Type: types.EventReceivedPrompt, Origin: "fake:C1"})
+	sc := &sessionChannels{bound: []*boundChannel{b}}
+	c1 := map[string]string{"conversation": "C1"}
+	sc.tap(types.Event{Type: types.EventReceivedPrompt, Origin: "fake", OriginAttrs: c1})
 	sc.tap(types.Event{Type: types.EventStreamTextDelta, Delta: "a"})
 	// No turn_end (a turn cut short) and the next prompt is the user's: nothing more.
 	sc.tap(types.Event{Type: types.EventFollowUpStart, Origin: "user"})
 	sc.tap(types.Event{Type: types.EventStreamTextDelta, Delta: "b"})
 	sc.tap(types.Event{Type: types.EventTurnEnd})
 	// After turn_end, an event with no echo before it is nobody's.
-	sc.tap(types.Event{Type: types.EventReceivedPrompt, Origin: "fake:C1"})
+	sc.tap(types.Event{Type: types.EventReceivedPrompt, Origin: "fake", OriginAttrs: c1})
 	sc.tap(types.Event{Type: types.EventTurnEnd})
 	sc.tap(types.Event{Type: types.EventCompactStart})
 	if got := textOf(ch.eventsOf("C1")); got != "a" {

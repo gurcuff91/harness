@@ -934,7 +934,8 @@ const openAPISpecTemplate = `{
         "properties": {
           "text":         { "type": "string", "description": "Exactly what the model will receive, in full (a skill's body, a long message)." },
           "display_text": { "type": "string", "description": "What a frontend should show instead of text (\"Skill:release\", \"subagent:kano reply (12 lines)\"); omitted when text itself is what to show." },
-          "origin":       { "type": "string", "example": "slack:C0456", "description": "Where the prompt came from: user, slack:<id>, colleague:<id>, subagent:<name>… (user when none was set)." },
+          "origin":       { "type": "string", "example": "slack", "description": "The KIND of where the prompt came from, a plain word: user (when none was set), acp, herdr, slack, telegram, colleague, subagent, task, schedule, or a caller's own. Its data is origin_attrs." },
+          "origin_attrs": { "type": "object", "additionalProperties": { "type": "string" }, "example": { "conversation": "C0456", "thread": "1700000000.000100", "user": "U01" }, "description": "The rest of the origin, as named attributes (Slack: conversation, thread, user; Telegram: conversation, chat, user; colleague: conversation, from, reply; subagent: name, result; task: name, exit|killed, log; schedule: slug, from — or schedule on a channel origin). Omitted when there are none." },
           "images":       { "type": "integer", "description": "How many images the prompt carries (their bytes are not listed)." },
           "queued_at":    { "type": "string", "format": "date-time", "description": "When the prompt arrived, in UTC." }
         }
@@ -960,7 +961,7 @@ const openAPISpecTemplate = `{
           "name":  { "type": "string" },
           "profiles": { "type": "array", "items": { "type": "string" }, "description": "Bind the session to the agent's registered profiles by name (e.g. \"slack\") — their directives and tools apply to it. The names are persisted: every later open of the session, by any client, re-applies whichever are registered then. Unknown name → 400." },
           "directives": { "type": "array", "items": { "type": "string" }, "description": "Instruction text for THIS session's system prompt only, after the agent's and the enabled profiles'. Not stored: pass it again on every open that should carry it." },
-          "channels": { "type": "array", "items": { "type": "object", "required": ["type", "ref"], "properties": { "type": { "type": "string", "example": "slack" }, "ref": { "type": "string", "example": "producto-y", "description": "Conversation id, or a name/person the channel resolves (Slack: C…/G…/D… id, U… user id for their DM, or a channel name with or without #)." } } }, "description": "External conversations this session listens to while it is open: their messages for it (Slack: mentions in a channel, every message in a DM) become prompts with origin \"<type>:<id>\", and the turns they start are posted back there. The channel's tools and system-prompt section are added. Never persisted. One conversation, one live session (across processes): taken → 409; unknown type (no such channel registered, e.g. no Slack login) or unresolvable ref → 400." }
+          "channels": { "type": "array", "items": { "type": "object", "required": ["type", "ref"], "properties": { "type": { "type": "string", "example": "slack" }, "ref": { "type": "string", "example": "producto-y", "description": "Conversation id, or a name/person the channel resolves (Slack: C…/G…/D… id, U… user id for their DM, or a channel name with or without #)." } } }, "description": "External conversations this session listens to while it is open: their messages for it (Slack: mentions in a channel, every message in a DM) become prompts with origin <type> and origin_attrs.conversation = <id>, and the turns they start are posted back there. The channel's tools and system-prompt section are added. Never persisted. One conversation, one live session (across processes): taken → 409; unknown type (no such channel registered, e.g. no Slack login) or unresolvable ref → 400." }
         }
       },
       "PromptRequest": {
@@ -969,7 +970,8 @@ const openAPISpecTemplate = `{
         "properties": {
           "text":   { "type": "string" },
           "images": { "type": "array", "items": { "$ref": "#/components/schemas/ImageData" } },
-          "origin": { "type": "string", "description": "Where the prompt came from — any short string: \"user\" (default; also a fired schedule, which is wrapped in <scheduled slug=\"…\"> instead of having an origin), \"colleague:<id>\" (another agent's question through the colleague channel; \"colleague:<id>#reply\" for its answer to this session's), \"herdr\" (a message Herdr typed into the TUI), \"slack:<id>\" (an input channel), a transport (\"telegram\", \"acp\") or your own. Echoed on received_prompt/follow_up_start and stored with the message; frontends use it to pick an icon. The model never sees it." }
+          "origin": { "type": "string", "example": "user", "description": "Where the prompt came from: its KIND, a plain word — \"user\" (the default: the person at the session), a frontend's name (\"acp\") or your own. Not parsed: \"user:gus@x\" is that whole word. Its data goes in origin_attrs. Both are stored with the message (meta.origin, meta.origin_attrs), echoed on received_prompt/follow_up_start, and what the model reads as the prompt's envelope: <origin type=\"<origin>\" k=\"v\"…>." },
+          "origin_attrs": { "type": "object", "additionalProperties": { "type": "string" }, "example": { "id": "gus@kaiban.io" }, "description": "Named attributes of the origin. Keys are lower-case identifiers (a-z, 0-9, _; at most 32; never \"type\"; any other key is left out of the envelope); values are escaped and capped at 200 characters in the envelope. An empty name or value is not set." }
         }
       },
       "AskResponse": {
@@ -1036,7 +1038,7 @@ const openAPISpecTemplate = `{
         "properties": {
           "role":  { "type": "string", "enum": ["user","assistant"] },
           "parts": { "type": "array", "items": { "type": "object" } },
-          "meta":  { "type": "object", "description": "Present only when something is set: origin (where a prompt came from), is_compaction, is_system_generated." },
+          "meta":  { "type": "object", "description": "Present only when something is set: origin (the kind of where a prompt came from) and origin_attrs (its data), display, is_compaction, is_system_generated." },
           "created_at": { "type": "string", "format": "date-time", "description": "When the message was added to the log (UTC, millisecond precision). Absent in messages written before v0.109.0. Never sent to the model." }
         }
       }

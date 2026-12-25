@@ -167,3 +167,60 @@ Measured before and after, on claude-haiku-5-5 and MiniMax-M2.7, judged by effec
 - Telling the model WHICH conversation to report to when a task asked for from Slack
   ends (its notice's origin is `task:…`): a `from=` for tasks, a later piece.
 - Enforcement by origin (gating tools on where a turn came from).
+
+## 12. Addendum (owner, same day): the origin IS a kind plus attributes
+
+Implementing §2 showed that "type = the origin string as given" makes the model
+parse `slack:C111:100.1` to learn the channel and thread it must pass to
+SlackMessages. The owner decided the full model instead, in this same release:
+
+- **An origin is a KIND (a plain word) plus named attributes.** No concatenated
+  string anywhere: `types.Origin{Kind, Attrs}`. Kinds: `user`, `acp`, `herdr`,
+  `slack`, `telegram`, `colleague`, `subagent`, `task`, `schedule`, or a caller's
+  own word (Kaiban). Attributes: Slack `conversation` (the claimed channel id),
+  `thread`, `user`; Telegram `conversation` (the bot), `chat`, `user`; colleague
+  `conversation` (the session's own colleague id), `from`, `reply`; sub-agent
+  `name`, `result`; task `name`, `exit`|`killed`, `log`; schedule `slug`, `from`
+  (where it was asked from, itself an origin rendered as text for the model) or
+  `schedule` on a channel origin routed back.
+- **The envelope is the origin, verbatim:** `<origin type="slack" conversation="C111"
+  thread="100.1" user="U1">`. `type` is the kind; every attribute is written in key
+  order.
+- **API:** `PromptWithOrigin(kind string, attrs ...OriginAttr)` with
+  `OriginAttr{Name, Value}` (`agent.Attr(name, value)`); `Inbound.Origin` becomes
+  a `types.Origin`. HTTP/RPC/client: `origin` (the kind) plus `origin_attrs`
+  (object). Events carry both. Stored in `Meta.Origin` (kind) and
+  `Meta.OriginAttrs`.
+- **Routing compares attributes, not strings.** A turn belongs to a bound
+  conversation when its kind is the channel's type and its `conversation`
+  attribute is the conversation's id; the colleague channel decides ownership
+  from `from`/`reply` (SenderOrigins takes a `types.Origin`). Slack reads the
+  thread and Telegram the chat from the attribute.
+- **BREAKING, accepted:** a prompt's `origin` on the API is a word now
+  (`user:gus@kaiban.io` is `origin:"user"` + `origin_attrs:{"id":"gus@kaiban.io"}`
+  if a client sends it so; a client that still sends a colon string gets exactly
+  that word as the kind — it is not parsed). Stored history and schedules saved
+  with the old string keep it as their kind: they are history, read as written.
+
+### 12.1 As built (v0.144.0)
+
+- `types.Origin{Kind, Attrs}` (`types/origin.go`) with `Attr`, `Is`, `With`,
+  `Copy`, `Equal`, `String`; `UnmarshalJSON` reads the old string form as the
+  kind, unparsed. `Event.PromptOrigin()` rebuilds it from `Origin` +
+  `OriginAttrs`.
+- The composer is `agent/origin.go` (`withOrigins`, `originEnvelope`): values
+  lose control characters, are capped at 200 runes and HTML-escaped; keys must
+  be `[a-z0-9_]{1,32}` and not `type` (others are left out); only the first text
+  part of a prompt is wrapped.
+- The session stamps `Kind` = the channel's type and `conversation` = the bound
+  id on every delivery (`sessionChannels.start`): a channel only contributes its
+  own attributes and cannot route a prompt to a conversation it was not given.
+  `byPrompt` and the prefix routes are gone; live routing and durable routing
+  (schedules) are one rule.
+- `Meta.Origin` is not stored for `user`; `Meta.OriginAttrs` is stored even then
+  (a frontend can name WHICH person).
+- Every session gets a `## Origin` section; the channel directives and the
+  Sub-agents / Background tasks / Scheduling sections describe `<origin>`.
+- The Slack and Telegram outbound strippers also remove an echoed `<origin …>`.
+- The TUI's schedule icon comes from kind `schedule` or a `schedule` attribute;
+  the old `scheduled` origin and `<scheduled` text are still read for history.

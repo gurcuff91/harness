@@ -115,11 +115,11 @@ Prompt options:
 ```go
 sess.Prompt(ctx, "What is in this image?",
 	agent.PromptWithImages(types.ImageData{MimeType: "image/png", Base64: b64}),
-	agent.PromptWithOrigin("my-app"),
+	agent.PromptWithOrigin("my-app", agent.Attr("ticket", "42")),
 )
 ```
 
-`PromptWithOrigin` tags where a prompt came from. It is echoed on `EventReceivedPrompt` and `EventFollowUpStart` as `Event.Origin` (default `"user"`). `PromptWithDisplayText` changes only the text echoed to observers, never what the model receives.
+`PromptWithOrigin` tags where a prompt came from: a kind (one word) plus optional named attributes (`agent.Attr(name, value)`); `PromptWithOriginValue` takes a `types.Origin` directly. The model reads the prompt as `<origin type="my-app" ticket="42">…</origin>`; the stored message keeps the clean text. It is echoed on `EventReceivedPrompt` and `EventFollowUpStart` as `Event.Origin` (default `"user"`) and `Event.OriginAttrs`. `PromptWithDisplayText` changes only the text echoed to observers, never what the model receives.
 
 ## Events
 

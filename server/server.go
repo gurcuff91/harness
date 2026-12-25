@@ -781,10 +781,13 @@ func (s *Server) handleGetSession(w http.ResponseWriter, r *http.Request) {
 type promptRequest struct {
 	Text   string            `json:"text"`
 	Images []types.ImageData `json:"images,omitempty"`
-	// Origin tags where the prompt came from — any short string: "user"
-	// (default), a channel conversation ("slack:C1"), a frontend's name
-	// ("acp"), or a caller's own. Echoed on received_prompt/follow_up_start.
-	Origin string `json:"origin,omitempty"`
+	// Origin is where the prompt came from: its kind, a plain word ("user", the
+	// default; a frontend's name, "acp"; or the caller's own). OriginAttrs are
+	// the rest of it as named attributes ({"id":"gus@kaiban.io"}). Both are
+	// stored with the message, echoed on received_prompt/follow_up_start, and
+	// what the model reads as the prompt's <origin> envelope.
+	Origin      string            `json:"origin,omitempty"`
+	OriginAttrs map[string]string `json:"origin_attrs,omitempty"`
 }
 
 func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
@@ -820,7 +823,7 @@ func (s *Server) handlePrompt(w http.ResponseWriter, r *http.Request) {
 	if len(req.Images) > 0 {
 		opts = append(opts, agent.PromptWithImages(req.Images...))
 	}
-	opts = append(opts, agent.PromptWithOrigin(req.Origin))
+	opts = append(opts, agent.PromptWithOrigin(req.Origin, agent.OriginAttrsFrom(req.OriginAttrs)...))
 	ps := proxy.session.Prompt(context.Background(), req.Text, opts...)
 
 	status := "started"
@@ -863,7 +866,7 @@ func (s *Server) handleAsk(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	opts := []agent.PromptOption{agent.PromptWithOrigin(req.Origin)}
+	opts := []agent.PromptOption{agent.PromptWithOrigin(req.Origin, agent.OriginAttrsFrom(req.OriginAttrs)...)}
 	if len(req.Images) > 0 {
 		opts = append(opts, agent.PromptWithImages(req.Images...))
 	}

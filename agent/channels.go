@@ -55,15 +55,15 @@ type Channel interface {
 	Tools(ids []string) []tools.Tool
 }
 
-// SenderOrigins is implemented by a channel whose turns carry the SENDER in
-// their origin (Inbound.Origin) instead of the conversation's — colleagues:
-// a question from raiden is "colleague:raiden" on the conversation
-// "colleague:<me>". OwnsOrigin says whether a turn of origin belongs to
+// SenderOrigins is implemented by a channel whose turns are owned by their
+// SENDER rather than by the conversation they came through — colleagues: a
+// question from raiden is {colleague, from=raiden} whatever the session's own
+// colleague id is. OwnsOrigin says whether a turn of that origin belongs to
 // conversation id, so it is routed there also when it was not delivered in
-// this run (a schedule a colleague asked for, fired back after a restart).
-// Optional: a channel whose origins are its conversations' needs none.
+// this run (a schedule a colleague asked for, fired back after a restart, when
+// the session has a new colleague id). Optional.
 type SenderOrigins interface {
-	OwnsOrigin(id, origin string) bool
+	OwnsOrigin(id string, origin types.Origin) bool
 }
 
 // ChannelInfo describes one conversation a session listens to.
@@ -91,11 +91,12 @@ type AutoChannel interface {
 type Inbound struct {
 	Text   string
 	Images []types.ImageData
-	// Origin overrides the prompt's origin (default "<type>:<id>" of the
-	// conversation). It must start with "<type>:" — a channel whose senders
-	// are themselves addressable (colleagues) puts the SENDER there. The turn
-	// is still routed to the conversation that delivered it.
-	Origin string
+	// Origin is what the channel knows of where the message came from: its
+	// attributes (Slack: thread, user; Telegram: chat, user; a colleague: from,
+	// reply). Its kind is ignored — the session sets it to the channel's type —
+	// and so is any conversation attribute: the session stamps the conversation
+	// that delivered the message, so a channel cannot route a prompt elsewhere.
+	Origin types.Origin
 	// Display, when set, is what frontends show for this prompt instead of its
 	// full text (PromptWithDisplayText: persisted in the message's meta, so a
 	// reloaded history shows it too). The model and the log keep Text.
@@ -140,9 +141,13 @@ func SessionID(ctx context.Context) (id string, ok bool) {
 	return s.ID(), true
 }
 
-// ChannelOrigin is the prompt origin of a message from conversation id of a
-// channel of type typ.
-func ChannelOrigin(typ, id string) string { return typ + ":" + id }
+// ChannelOrigin is the origin of a prompt from conversation id of a channel of
+// type typ: kind typ, attribute conversation=id. A channel adds what else it
+// knows (the thread, the chat, the sender); the session stamps conversation on
+// every delivery itself, so a channel need not.
+func ChannelOrigin(typ, id string) types.Origin {
+	return types.Origin{Kind: typ, Attrs: map[string]string{types.AttrConversation: id}}
+}
 
 // SessionWithChannels binds the session being created or resumed to the given
 // conversations. Explicit and never persisted: a session listens only while
@@ -166,10 +171,6 @@ type sessionChannels struct {
 	agent     *Agent
 	sessionID string
 	bound     []*boundChannel
-	byOrigin  map[string]*boundChannel
-	// byPrompt: an origin a channel delivered with (Inbound.Origin) → the
-	// conversation it came through, so its turn goes back to that channel.
-	byPrompt map[string]*boundChannel
 
 	// directives and tools the channels add to the session — kept so a
 	// reconfiguration (reconfigureSession) re-applies them instead of dropping
@@ -193,7 +194,7 @@ func (a *Agent) prepareChannels(sessionID, cwd string, reqs []types.InputChannel
 	if len(reqs) == 0 {
 		return nil, nil, nil, nil
 	}
-	sc := &sessionChannels{agent: a, sessionID: sessionID, byOrigin: map[string]*boundChannel{}, byPrompt: map[string]*boundChannel{}}
+	sc := &sessionChannels{agent: a, sessionID: sessionID}
 	ctx := context.Background()
 	for _, r := range reqs {
 		typ, ref := strings.TrimSpace(r.Type), strings.TrimSpace(r.Ref)
@@ -211,8 +212,8 @@ func (a *Agent) prepareChannels(sessionID, cwd string, reqs []types.InputChannel
 			sc.release()
 			return nil, nil, nil, fmt.Errorf("%w: %s %q: %v", ErrChannelInvalid, typ, ref, err)
 		}
-		origin := ChannelOrigin(typ, id)
-		if _, dup := sc.byOrigin[origin]; dup {
+		origin := typ + " " + id // for messages only
+		if sc.boundTo(typ, id) != nil {
 			continue // the same conversation asked twice (e.g. by id and by name)
 		}
 		owner, err := config.GetSettingsManager().ClaimChannel(config.ChannelClaim{
@@ -233,7 +234,6 @@ func (a *Agent) prepareChannels(sessionID, cwd string, reqs []types.InputChannel
 		}
 		b := &boundChannel{ch: ch, id: id, name: name}
 		sc.bound = append(sc.bound, b)
-		sc.byOrigin[origin] = b
 	}
 
 	// One directive and one tool set per implementation, naming its ids.
@@ -292,17 +292,15 @@ func (a *Agent) prepareChannels(sessionID, cwd string, reqs []types.InputChannel
 func (sc *sessionChannels) start(sess *Session) error {
 	ctx := context.WithValue(context.Background(), sessionCtxKey{}, sess)
 	for _, b := range sc.bound {
-		origin := ChannelOrigin(b.ch.Type(), b.id)
 		b := b
 		stop, err := b.ch.Listen(ctx, b.id, func(in Inbound) {
-			o := origin
-			if in.Origin != "" && strings.HasPrefix(in.Origin, b.ch.Type()+":") {
-				o = in.Origin
-				sc.mu.Lock()
-				sc.byPrompt[o] = b
-				sc.mu.Unlock()
-			}
-			opts := []PromptOption{PromptWithOrigin(o)}
+			// The origin is the channel's kind with what the channel knows (thread,
+			// chat, sender…), and the conversation it came through, stamped HERE: a
+			// channel cannot route a prompt to a conversation it was not given.
+			o := in.Origin.Copy()
+			o.Kind = b.ch.Type()
+			o = o.With(types.AttrConversation, b.id)
+			opts := []PromptOption{PromptWithOriginValue(o)}
 			if len(in.Images) > 0 {
 				opts = append(opts, PromptWithImages(in.Images...))
 			}
@@ -313,7 +311,7 @@ func (sc *sessionChannels) start(sess *Session) error {
 		})
 		if err != nil {
 			sc.close()
-			return fmt.Errorf("listen %s: %w", origin, err)
+			return fmt.Errorf("listen %s %s: %w", b.ch.Type(), b.id, err)
 		}
 		b.stop = stop
 	}
@@ -329,7 +327,7 @@ func (sc *sessionChannels) tap(e types.Event) {
 		return
 	}
 	if e.Type == types.EventReceivedPrompt || e.Type == types.EventFollowUpStart {
-		sc.current = sc.routeLocked(e.Origin)
+		sc.current = sc.routeLocked(e.PromptOrigin())
 	}
 	cur := sc.current
 	if e.Type == types.EventTurnEnd {
@@ -341,37 +339,42 @@ func (sc *sessionChannels) tap(e types.Event) {
 	}
 }
 
-// routeLocked returns the bound conversation a turn of origin belongs to:
-// exactly its conversation ("slack:C1"), the conversation a channel delivered
-// it through (Inbound.Origin), or a conversation whose origin is a PREFIX of
-// it followed by ":" — a channel whose conversation has sub-conversations
-// (Telegram: the bot is claimed, "telegram:<bot>", and each turn carries its
-// chat, "telegram:<bot>:<chat>"). nil when none. Caller holds sc.mu.
-func (sc *sessionChannels) routeLocked(origin string) *boundChannel {
-	if origin == "" {
-		return nil
+// boundTo is the bound conversation (typ, id), or nil. Caller holds sc.mu, or
+// is building sc (prepareChannels).
+func (sc *sessionChannels) boundTo(typ, id string) *boundChannel {
+	for _, b := range sc.bound {
+		if b.ch.Type() == typ && b.id == id {
+			return b
+		}
 	}
-	if b := sc.byPrompt[origin]; b != nil {
-		return b
-	}
+	return nil
+}
+
+// routeLocked returns the bound conversation a turn of origin belongs to (nil
+// when none). Caller holds sc.mu.
+func (sc *sessionChannels) routeLocked(origin types.Origin) *boundChannel {
 	return sc.durableRouteLocked(origin)
 }
 
-// durableRouteLocked is routeLocked without what a channel delivered in this
-// run (byPrompt): the routes that hold across restarts — the conversation
-// itself, a sub-conversation by prefix, or an origin a channel owns
-// (SenderOrigins). What a schedule may record and fire back to. Caller holds
-// sc.mu.
-func (sc *sessionChannels) durableRouteLocked(origin string) *boundChannel {
-	if b := sc.byOrigin[origin]; b != nil {
-		return b
+// durableRouteLocked is the rule for whether a turn of origin goes back to one
+// of the session's conversations — the same rule live (a channel's own
+// delivery) and across restarts (a schedule recorded it): its kind is the
+// channel's type and its conversation attribute is the conversation's id; or a
+// channel owns it by sender (SenderOrigins: a colleague's question). Nothing is
+// parsed out of a string. Caller holds sc.mu.
+func (sc *sessionChannels) durableRouteLocked(origin types.Origin) *boundChannel {
+	if origin.Kind == "" {
+		return nil
 	}
-	for o, b := range sc.byOrigin {
-		if strings.HasPrefix(origin, o+":") {
+	if conv := origin.Attr(types.AttrConversation); conv != "" {
+		if b := sc.boundTo(origin.Kind, conv); b != nil {
 			return b
 		}
 	}
 	for _, b := range sc.bound {
+		if b.ch.Type() != origin.Kind {
+			continue
+		}
 		if so, ok := b.ch.(SenderOrigins); ok && so.OwnsOrigin(b.id, origin) {
 			return b
 		}
@@ -383,8 +386,8 @@ func (sc *sessionChannels) durableRouteLocked(origin string) *boundChannel {
 // channels by a DURABLE route (durableRouteLocked) — the rule the scheduler
 // uses both to record a schedule's origin and to fire it back there, so the
 // two agree even across restarts.
-func (sc *sessionChannels) listensTo(origin string) bool {
-	if sc == nil || origin == "" {
+func (sc *sessionChannels) listensTo(origin types.Origin) bool {
+	if sc == nil || origin.Kind == "" {
 		return false
 	}
 	sc.mu.Lock()

@@ -247,7 +247,9 @@ type AdminSchedule struct {
 	Owner   string `json:"owner"`
 	Runs    int    `json:"runs"`
 	LastRun int64  `json:"last_run,omitempty"`
-	Origin  string `json:"origin,omitempty"`
+	// Origin is the channel conversation the schedule was created from (kind and
+	// attributes); omitted when it was created elsewhere.
+	Origin *types.Origin `json:"origin,omitempty"`
 }
 
 // AdminSchedulesListResult is the result of admin/schedules/list.
@@ -262,7 +264,12 @@ func opAdmSchedulesList(_ context.Context, s *Server, p AdminSchedulesListParams
 	}
 	out := make([]AdminSchedule, 0, len(list))
 	for _, sc := range list {
-		out = append(out, AdminSchedule{Slug: sc.Slug, Cron: sc.Cron, Prompt: sc.Prompt, Owner: sc.Owner, Runs: sc.Runs, LastRun: sc.LastRun, Origin: sc.Origin})
+		var origin *types.Origin
+		if !sc.Origin.IsZero() {
+			o := sc.Origin.Copy()
+			origin = &o
+		}
+		out = append(out, AdminSchedule{Slug: sc.Slug, Cron: sc.Cron, Prompt: sc.Prompt, Owner: sc.Owner, Runs: sc.Runs, LastRun: sc.LastRun, Origin: origin})
 	}
 	return AdminSchedulesListResult{Schedules: out}, nil
 }

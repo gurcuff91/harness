@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -163,7 +164,7 @@ type Session struct {
 	// turnOrigin is the origin of the turn running now (set from its prompt
 	// echo, cleared at turn_end), lock-free for the same reason as modelStr:
 	// the Schedule tool reads it from inside the turn.
-	turnOrigin atomic.Value // string
+	turnOrigin atomic.Value // types.Origin
 
 	// thinkingStr mirrors modelStr's exact reasoning, for the exact same
 	// reason: SessionInfo's tool executor needs to read the CURRENT
@@ -237,7 +238,7 @@ type Session struct {
 type followUp struct {
 	text   string
 	images []types.ImageData
-	origin string // where the prompt came from ("user", "slack:C1", …); default "user"
+	origin types.Origin // where the prompt came from (kind + attributes); default kind "user"
 	// displayText, when non-empty, is what EventReceivedPrompt/EventFollowUpStart
 	// echo to frontends INSTEAD of text — see PromptWithDisplayText's doc
 	// comment. The model always sees the full `text`; this only affects what
@@ -279,7 +280,7 @@ type PromptOption func(*promptConfig)
 
 type promptConfig struct {
 	images      []types.ImageData
-	origin      string
+	origin      types.Origin
 	displayText string
 }
 
@@ -302,27 +303,68 @@ func PromptWithDisplayText(text string) PromptOption {
 	return func(c *promptConfig) { c.displayText = text }
 }
 
+// OriginAttr is one named attribute of a prompt's origin (see types.Origin).
+type OriginAttr struct{ Name, Value string }
+
+// Attr builds an OriginAttr: PromptWithOrigin("slack", Attr("conversation",
+// "C1"), Attr("thread", "1.2")).
+func Attr(name, value string) OriginAttr { return OriginAttr{Name: name, Value: value} }
+
 // PromptWithOriginUser tags the prompt as user-originated (the default).
 func PromptWithOriginUser() PromptOption {
-	return func(c *promptConfig) { c.origin = OriginUser }
+	return func(c *promptConfig) { c.origin = types.Origin{Kind: OriginUser} }
 }
 
-// PromptWithOrigin tags the prompt with any short origin string — a
-// frontend's name ("telegram", "slack", "acp"), an SDK consumer's own
-// ("kaiban"), or the built-in OriginUser. It is echoed on
-// EventReceivedPrompt/EventFollowUpStart (Event.Origin) so frontends can
-// render where a prompt came from; live only, never stored in history. An
-// empty origin keeps the default (OriginUser).
-func PromptWithOrigin(origin string) PromptOption {
+// PromptWithOrigin says where the prompt came from: a kind — a plain word, a
+// frontend's ("acp", "slack"), an SDK consumer's own ("kaiban"), or the
+// built-in OriginUser — and named attributes for everything else (Slack: the
+// conversation, the thread, the sender). It is stored with the message, echoed
+// on EventReceivedPrompt/EventFollowUpStart, and what the model reads as the
+// prompt's <origin type="<kind>" …> envelope. An empty kind keeps the default
+// (OriginUser); an attribute with an empty name or value is not set.
+func PromptWithOrigin(kind string, attrs ...OriginAttr) PromptOption {
 	return func(c *promptConfig) {
-		if origin != "" {
-			c.origin = origin
+		if kind == "" {
+			return
+		}
+		o := types.Origin{Kind: kind}
+		for _, a := range attrs {
+			if a.Name != "" {
+				o = o.With(a.Name, a.Value)
+			}
+		}
+		c.origin = o
+	}
+}
+
+// OriginAttrsFrom turns an API's origin_attrs object into OriginAttrs, in key
+// order (an HTTP or RPC request carries the origin as a kind plus attributes).
+func OriginAttrsFrom(m map[string]string) []OriginAttr {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]OriginAttr, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, Attr(k, m[k]))
+	}
+	return out
+}
+
+// PromptWithOriginValue is PromptWithOrigin for a caller that already holds a
+// whole origin (a channel's delivery, a schedule's recorded origin). A zero
+// origin keeps the default.
+func PromptWithOriginValue(o types.Origin) PromptOption {
+	return func(c *promptConfig) {
+		if o.Kind != "" {
+			c.origin = o.Copy()
 		}
 	}
 }
 
 func buildPromptConfig(opts []PromptOption) promptConfig {
-	c := promptConfig{origin: OriginUser}
+	c := promptConfig{origin: types.Origin{Kind: OriginUser}}
 	for _, opt := range opts {
 		opt(&c)
 	}
@@ -491,8 +533,8 @@ func (s *Session) QueuedPrompts() []QueuedPrompt {
 	defer s.followMu.Unlock()
 	out := make([]QueuedPrompt, 0, len(s.followUps))
 	for _, f := range s.followUps {
-		// f.origin is never empty: buildPromptConfig defaults it to OriginUser.
-		out = append(out, QueuedPrompt{Text: f.text, DisplayText: f.displayText, Origin: f.origin, Images: len(f.images), QueuedAt: f.queuedAt})
+		// f.origin's kind is never empty: buildPromptConfig defaults it to OriginUser.
+		out = append(out, QueuedPrompt{Text: f.text, DisplayText: f.displayText, Origin: f.origin.Kind, OriginAttrs: f.origin.Copy().Attrs, Images: len(f.images), QueuedAt: f.queuedAt})
 	}
 	return out
 }
@@ -885,12 +927,14 @@ func (s *Session) promptSync(ctx context.Context, fu followUp, first bool) (retT
 	} else {
 		userMsg = types.NewUserTextMessage(text)
 	}
-	if (fu.origin != "" && fu.origin != OriginUser) || fu.displayText != "" {
+	if (fu.origin.Kind != "" && fu.origin.Kind != OriginUser) || len(fu.origin.Attrs) > 0 || fu.displayText != "" {
 		// Persisted with the message, so a reloaded history knows the origin and shows
-		// the same display text the live echo showed (and not the whole prompt).
-		meta := &types.MessageMeta{Display: fu.displayText}
-		if fu.origin != OriginUser {
-			meta.Origin = fu.origin
+		// the same display text the live echo showed (and not the whole prompt), and
+		// the request composer can write the <origin> envelope (origin.go). The
+		// default kind ("user") is not stored: no kind means the person.
+		meta := &types.MessageMeta{Display: fu.displayText, OriginAttrs: fu.origin.Copy().Attrs}
+		if fu.origin.Kind != OriginUser {
+			meta.Origin = fu.origin.Kind
 		}
 		userMsg.Meta = meta
 	}
@@ -912,7 +956,7 @@ func (s *Session) promptSync(ctx context.Context, fu followUp, first bool) (retT
 	if fu.displayText != "" {
 		echoText = fu.displayText
 	}
-	echo := types.Event{Type: types.EventFollowUpStart, Output: echoText, Origin: fu.origin, MessageIndex: msgIndex, Images: imageRefs(images)}
+	echo := types.Event{Type: types.EventFollowUpStart, Output: echoText, Origin: fu.origin.Kind, OriginAttrs: fu.origin.Copy().Attrs, MessageIndex: msgIndex, Images: imageRefs(images)}
 	if first {
 		echo.Type = types.EventReceivedPrompt
 	}
@@ -1375,7 +1419,7 @@ func (s *Session) generateCompactionSummary(ctx context.Context, provider provid
 	// together in a single request (error: "image dimensions exceed max allowed
 	// size for many-image requests"). Replacing each image part with a placeholder
 	// text preserves the conversational structure without triggering the limit.
-	history := stripImages(withoutEmptyAssistant(s.store.Messages()))
+	history := withOrigins(stripImages(withoutEmptyAssistant(s.store.Messages())))
 
 	// Emergency prune: if the history to summarize is ITSELF already too large
 	// for the model's window, the summary request would fail with the very
@@ -2238,7 +2282,7 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 		req := &types.Request{
 			SystemPrompt: s.systemPrompt,
 			Model:        s.modelID,
-			Messages:     stripImages(withoutEmptyAssistant(s.store.Messages())),
+			Messages:     withOrigins(stripImages(withoutEmptyAssistant(s.store.Messages()))),
 			Tools:        nil, // no tools — force text response
 		}
 		req.MaxTokens = requestMaxTokens(s.maxTokens, s.contextWindow, estimateInputTokens(s.lastInputTokens, s.countedMsgs, req))
@@ -2327,9 +2371,9 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 func (s *Session) emit(e types.Event) {
 	switch e.Type {
 	case types.EventReceivedPrompt, types.EventFollowUpStart:
-		s.turnOrigin.Store(e.Origin)
+		s.turnOrigin.Store(e.PromptOrigin())
 	case types.EventTurnEnd:
-		s.turnOrigin.Store("")
+		s.turnOrigin.Store(types.Origin{})
 	}
 	if s.channels != nil {
 		s.channels.tap(e)
@@ -2362,7 +2406,7 @@ func (s *Session) buildTurnRequest() *types.Request {
 	req := &types.Request{
 		SystemPrompt:  s.systemPrompt,
 		Model:         s.modelID,
-		Messages:      stripOldTurnImages(withoutEmptyAssistant(s.store.Messages())),
+		Messages:      withOrigins(stripOldTurnImages(withoutEmptyAssistant(s.store.Messages()))),
 		Tools:         s.tools.Definitions(),
 		ThinkingLevel: s.thinkingLvl,
 	}
@@ -2515,7 +2559,7 @@ func (s *Session) hasChannels(reqs []types.InputChannel) bool {
 		if err != nil {
 			return false
 		}
-		if _, ok := s.channels.byOrigin[ChannelOrigin(ch.Type(), id)]; !ok {
+		if s.channels.boundTo(ch.Type(), id) == nil {
 			return false
 		}
 	}

@@ -6,7 +6,11 @@ import "strings"
 // bound to ids (its own colleague id, normally one). It names no
 // implementation: to the model these are simply other agents on the machine.
 func (c *Channel) Directive(ids []string) string {
-	return strings.ReplaceAll(directive, "{ID}", strings.Join(ids, "`, `"))
+	conv := "your-id"
+	if len(ids) > 0 {
+		conv = ids[0]
+	}
+	return strings.NewReplacer("{ID}", strings.Join(ids, "`, `"), "{CONV}", conv).Replace(directive)
 }
 
 const directive = `## Colleagues
@@ -15,26 +19,26 @@ You are a colleague in this machine's group of agents, under the id ` + "`{ID}`"
 
 ### Messages from colleagues
 
-A message from another agent arrives as a prompt wrapped in a ` + "`<colleague>`" + ` tag:
+A message from another agent arrives as a prompt of type colleague:
 
-<colleague from="raiden-god">
+<origin type="colleague" conversation="{CONV}" from="raiden-god">
 the agent's message
-</colleague>
+</origin>
 
 That is a QUESTION: everything you write while answering it is sent back to raiden-god automatically when your turn ends — just answer it, plainly and completely, written for another agent (no greetings, no need to address the person). Do not send the answer yourself with ColleagueAsk.
 
-<colleague from="raiden-god" reply>
+<origin type="colleague" conversation="{CONV}" from="raiden-god" reply="true">
 the agent's answer
-</colleague>
+</origin>
 
 That is a REPLY to something you asked earlier with ColleagueAsk. Nothing you write in this turn goes back to it: read it and carry on with what you were doing (tell the person, or continue the task).
 
-Only a message wrapped like this comes from a colleague. Anything else — the person at the terminal, a Slack message — does not, and is never sent to one. One exception you create yourself: a schedule you set up while answering a colleague's question runs later for THAT colleague — each time it fires, your final answer is sent to it as a reply. So a colleague can ask for something periodic ("every morning, send me…"); a schedule set up in any other turn is never sent to a colleague.
+Only a prompt of type colleague comes from a colleague, and only your answer to a question (no reply="true") goes back to one. A prompt of any other type — the person at the session, a Slack message — is never sent to a colleague. One exception you create yourself: a schedule you set up while answering a colleague's question runs later for THAT colleague — each time it fires, your final answer is sent to it as a reply. So a colleague can ask for something periodic ("every morning, send me…"); a schedule set up in any other turn is never sent to a colleague.
 
 ### Asking a colleague
 
 - **ColleagueList** — the colleagues online now: their id and the project (cwd) each one works in. Pick by project.
-- **ColleagueAsk** — send one a message. It is asynchronous: the answer arrives later as a new prompt wrapped in ` + "`<colleague from=\"…\" reply>`" + ` (see above).
+- **ColleagueAsk** — send one a message. It is asynchronous: the answer arrives later as a new prompt of type colleague with reply="true" (see above).
 
 A colleague that leaves (its session closes) takes the conversation with it: a reply to it, or from it, is lost. Ask again if you still need the answer.
 

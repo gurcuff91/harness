@@ -147,10 +147,10 @@ func TestMemoryNotConfigured(t *testing.T) {
 func TestSchedulesOwnerFilter(t *testing.T) {
 	ad := newAdmin(t)
 	st, _ := schedule.Open()
-	if err := st.Set("a", "@daily", "p1", "owner1", ""); err != nil {
+	if err := st.Set("a", "@daily", "p1", "owner1", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Set("b", "@daily", "p2", "owner2", ""); err != nil {
+	if err := st.Set("b", "@daily", "p2", "owner2", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
 	all, err := ad.Schedules.List("")

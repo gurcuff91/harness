@@ -23,8 +23,8 @@ type ScheduleEntry struct {
 // storage/cron dependency.
 type ScheduleStore interface {
 	// Set upserts a schedule; origin is the channel conversation it was
-	// created from ("" for none — see Schedule's origin argument).
-	Set(slug, cron, prompt, owner, origin string) error
+	// created from (zero for none — see Schedule's origin argument).
+	Set(slug, cron, prompt, owner string, origin types.Origin) error
 	// Delete removes a schedule only if it belongs to owner; a slug owned by
 	// another session is treated as absent (false, nil) — no cross-session deletes.
 	Delete(slug, owner string) (bool, error)
@@ -37,9 +37,9 @@ type ScheduleStore interface {
 // id of the session this tool belongs to; the engine routes a fired prompt back
 // to that session (empty for single-session frontends). It's captured here, not
 // exposed to the model. origin, when not nil, returns the input-channel
-// conversation the current turn came from ("" for none): a schedule created
+// conversation the current turn came from (zero for none): a schedule created
 // from a Slack or Telegram conversation fires back into it.
-func Schedule(store ScheduleStore, owner string, origin func() string) Tool {
+func Schedule(store ScheduleStore, owner string, origin func() types.Origin) Tool {
 	return Tool{
 		Def: types.ToolDef{
 			Name:        ToolSchedule,
@@ -83,7 +83,7 @@ func Schedule(store ScheduleStore, owner string, origin func() string) Tool {
 			// cron expression itself (ValidateCron) — that business validation
 			// stays there; requireFields above only closes the presence gap
 			// the tool itself never checked before this migration.
-			from := ""
+			var from types.Origin
 			if origin != nil {
 				from = origin()
 			}

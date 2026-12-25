@@ -268,6 +268,7 @@ var eventDocs = []eventDoc{
 
 func promptEchoFields() []eventField {
 	return []eventField{str("text"), str("origin"), intf("message_index"),
+		{Name: "origin_attrs", Optional: true, Schema: map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}}},
 		{Name: "images", Optional: true, Schema: map[string]any{"type": "array", "items": map[string]any{}}}}
 }
 

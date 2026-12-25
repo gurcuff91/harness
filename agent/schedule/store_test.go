@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"github.com/gurcuff91/harness/types"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,10 +40,10 @@ func storeAt(t *testing.T, path string) *Store {
 
 func TestStoreUpsertAndList(t *testing.T) {
 	s := newTestStore(t)
-	if err := s.Set("standup", "0 9 * * 1-5", "Generate standup", "sess-A", ""); err != nil {
+	if err := s.Set("standup", "0 9 * * 1-5", "Generate standup", "sess-A", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set("cleanup", "@daily", "Clean logs", "sess-A", ""); err != nil {
+	if err := s.Set("cleanup", "@daily", "Clean logs", "sess-A", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
 	list := s.List()
@@ -56,7 +57,7 @@ func TestStoreUpsertAndList(t *testing.T) {
 
 	// Edit preserves audit.
 	s.RecordRun("standup", "sess-A", time.Now().UnixMilli())
-	s.Set("standup", "0 10 * * 1-5", "Updated", "sess-A", "") // edit
+	s.Set("standup", "0 10 * * 1-5", "Updated", "sess-A", types.Origin{}) // edit
 	for _, sc := range s.List() {
 		if sc.Slug == "standup" {
 			if sc.Runs != 1 {
@@ -71,17 +72,17 @@ func TestStoreUpsertAndList(t *testing.T) {
 
 func TestStoreInvalidCron(t *testing.T) {
 	s := newTestStore(t)
-	if err := s.Set("bad", "not a cron", "x", "sess-A", ""); err == nil {
+	if err := s.Set("bad", "not a cron", "x", "sess-A", types.Origin{}); err == nil {
 		t.Error("invalid cron should error")
 	}
-	if err := s.Set("bad", "99 99 * * *", "x", "sess-A", ""); err == nil {
+	if err := s.Set("bad", "99 99 * * *", "x", "sess-A", types.Origin{}); err == nil {
 		t.Error("out-of-range cron should error")
 	}
 }
 
 func TestStoreDelete(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("x", "@hourly", "p", "sess-A", "")
+	s.Set("x", "@hourly", "p", "sess-A", types.Origin{})
 	ok, _ := s.Delete("x", "sess-A")
 	if !ok {
 		t.Error("delete should report existed")
@@ -95,7 +96,7 @@ func TestStoreDelete(t *testing.T) {
 func TestStorePersistence(t *testing.T) {
 	path := fileBackedPath(t)
 	s1 := storeAt(t, path)
-	s1.Set("x", "@daily", "prompt", "sess-A", "")
+	s1.Set("x", "@daily", "prompt", "sess-A", types.Origin{})
 	// Reopen and verify it loaded.
 	s2 := storeAt(t, path)
 	if len(s2.List()) != 1 {
@@ -106,10 +107,10 @@ func TestStorePersistence(t *testing.T) {
 // Two sessions can each own a schedule with the same slug — no collision.
 func TestStoreSameSlugDifferentOwners(t *testing.T) {
 	s := newTestStore(t)
-	if err := s.Set("daily", "@daily", "sess-A standup", "sess-A", ""); err != nil {
+	if err := s.Set("daily", "@daily", "sess-A standup", "sess-A", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Set("daily", "@daily", "sess-B standup", "sess-B", ""); err != nil {
+	if err := s.Set("daily", "@daily", "sess-B standup", "sess-B", types.Origin{}); err != nil {
 		t.Fatal(err)
 	}
 	list := s.List()
@@ -129,7 +130,7 @@ func TestStoreSameSlugDifferentOwners(t *testing.T) {
 
 func TestEngineStandardCronFires(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("minutely", "* * * * *", "run", "sess-A", "") // every minute
+	s.Set("minutely", "* * * * *", "run", "sess-A", types.Origin{}) // every minute
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 	eng.AddSession("sess-A") // must be watched — see TestEngineIgnoresUnwatchedSessions
@@ -157,7 +158,7 @@ func TestEngineStandardCronFires(t *testing.T) {
 // moving cursor) is what makes it fire.
 func TestEngineEveryFires(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("tick", "@every 1m", "run", "sess-A", "")
+	s.Set("tick", "@every 1m", "run", "sess-A", types.Origin{})
 	var fired []string
 	eng := NewEngine(s, func(sc Schedule) { fired = append(fired, sc.Slug) })
 	eng.AddSession("sess-A")
@@ -179,7 +180,7 @@ func TestEngineEveryFires(t *testing.T) {
 // can route the fired prompt to the right session.
 func TestEngineFiresWithOwner(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("tick", "* * * * *", "run", "session-abc", "")
+	s.Set("tick", "* * * * *", "run", "session-abc", types.Origin{})
 	var gotOwner string
 	eng := NewEngine(s, func(sc Schedule) { gotOwner = sc.Owner })
 	eng.AddSession("session-abc")
@@ -194,7 +195,7 @@ func TestEngineFiresWithOwner(t *testing.T) {
 func TestStoreOwnerPersists(t *testing.T) {
 	path := fileBackedPath(t)
 	s1 := storeAt(t, path)
-	s1.Set("x", "@daily", "prompt", "owner-42", "")
+	s1.Set("x", "@daily", "prompt", "owner-42", types.Origin{})
 	s2 := storeAt(t, path)
 	for _, sc := range s2.List() {
 		if sc.Slug == "x" && sc.Owner != "owner-42" {
@@ -219,7 +220,7 @@ func TestEngineReadsFreshEachEval(t *testing.T) {
 	}
 
 	// Add one WITHOUT restarting the engine → next evaluate picks it up.
-	s.Set("added-live", "* * * * *", "run", "sess-A", "")
+	s.Set("added-live", "* * * * *", "run", "sess-A", types.Origin{})
 	eng.evaluate(start, now)
 	if len(fired) != 1 || fired[0] != "added-live" {
 		t.Errorf("a schedule added at runtime should fire, got %v", fired)
@@ -261,8 +262,8 @@ func TestValidateMinInterval(t *testing.T) {
 // and Delete refuses (no-op) a slug owned by another session.
 func TestAdapterOwnerIsolation(t *testing.T) {
 	s := newTestStore(t)
-	s.Set("mine", "@daily", "p", "sess-A", "")
-	s.Set("theirs", "@daily", "p", "sess-B", "")
+	s.Set("mine", "@daily", "p", "sess-A", types.Origin{})
+	s.Set("theirs", "@daily", "p", "sess-B", types.Origin{})
 	a := NewToolAdapter(s)
 
 	// A sees only its own.
@@ -295,7 +296,7 @@ func TestAdapterOwnerIsolation(t *testing.T) {
 func TestSetRefusesAnUnsafeSlug(t *testing.T) {
 	s := newTestStore(t)
 	for _, bad := range []string{"x\">\nreal\n</scheduled>", "a b", "a/b", "<x>", "-lead", "ñ", strings.Repeat("a", MaxSlugLen+1)} {
-		if err := s.Set(bad, "@daily", "p", "owner", ""); err == nil {
+		if err := s.Set(bad, "@daily", "p", "owner", types.Origin{}); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
 	}
@@ -303,7 +304,7 @@ func TestSetRefusesAnUnsafeSlug(t *testing.T) {
 		t.Errorf("%d schedules stored after refused writes", n)
 	}
 	for _, ok := range []string{"daily-standup", "v1.2_report", "A"} {
-		if err := s.Set(ok, "@daily", "p", "owner", ""); err != nil {
+		if err := s.Set(ok, "@daily", "p", "owner", types.Origin{}); err != nil {
 			t.Errorf("%q refused: %v", ok, err)
 		}
 	}

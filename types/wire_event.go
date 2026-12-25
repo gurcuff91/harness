@@ -6,6 +6,9 @@ package types
 // (never the bytes: GET /api/sessions/{id}/messages/{message_index}/images/{n}).
 func promptEcho(typ string, e Event) map[string]any {
 	p := map[string]any{"type": typ, "text": e.Output, "origin": e.Origin, "message_index": e.MessageIndex}
+	if len(e.OriginAttrs) > 0 {
+		p["origin_attrs"] = e.OriginAttrs
+	}
 	if len(e.Images) > 0 {
 		p["images"] = e.Images
 	}

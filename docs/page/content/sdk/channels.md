@@ -85,7 +85,7 @@ A Telegram session is bound with `agent.SessionWithChannels(types.InputChannel{T
 
 ## Origins
 
-Each prompt a channel delivers has an origin, `agent.ChannelOrigin(type, id)`, e.g. `slack:C0123`. A turn's events (from the prompt echo to `turn_end`) go only to the channel that owns the turn's origin; turns of any other origin, including your own prompts, reach no channel. `Event.Origin` carries it on `EventReceivedPrompt` and `EventFollowUpStart`. In a Slack thread the origin is `slack:<channel>:<thread>`. Origins are display and routing data; they grant nothing.
+Each prompt a channel delivers has an origin, a `types.Origin{Kind, Attrs}`: the kind is the channel's type and the `conversation` attribute is the bound id, which is what `agent.ChannelOrigin(type, id)` returns (`types.Origin{Kind: "slack", Attrs: {"conversation": "C0123"}}`). A turn belongs to a bound conversation when its kind is the channel's type and its `conversation` equals the id (a Slack thread or a Telegram chat is just another attribute), or when the channel owns it through `SenderOrigins`. A turn's events (from the prompt echo to `turn_end`) go only to that channel; turns of any other origin, including your own prompts, reach no channel. `Event.Origin` and `Event.OriginAttrs` carry it on `EventReceivedPrompt` and `EventFollowUpStart`. The model reads every prompt inside `<origin type="…" …>…</origin>`, and every session's system prompt has an `## Origin` section: the answer goes only to the source of the prompt being answered, and reaching a channel from any other turn takes that channel's own tool (such as `SlackPost`). Origins are display and routing data; they grant nothing.
 
 ## Implementing a channel
 
@@ -103,13 +103,13 @@ type Channel interface {
 type Inbound struct {
 	Text   string
 	Images []types.ImageData
-	Origin string // optional; must start with "<type>:"
+	Origin types.Origin // optional; set only your own attributes (thread, chat, user…)
 }
 ```
 
 | Method | Contract |
 |---|---|
-| `Type` | The channel's name: the prefix of origins and of `InputChannel.Type`. |
+| `Type` | The channel's name: the kind of its origins and `InputChannel.Type`. |
 | `Resolve` | Turn a user-facing ref into the conversation's stable id. |
 | `Listen` | Start delivering messages of conversation `id` by calling `deliver`. `deliver` must not block for long: it queues a prompt. Return `stop`; it is called exactly once. `ctx` carries the session (`agent.SessionName(ctx)` returns its current name); cancelling it is not a stop signal, `stop` is. |
 | `HandleEvent` | Receives the events of the turns started by a prompt from conversation `id`. Called synchronously on the session's event path: it **must not block**; queue the work. |
@@ -120,13 +120,13 @@ type Inbound struct {
 Optional interfaces:
 
 - `agent.AutoChannel` (`AutoRef() string`): a channel that CAN join every session the agent opens (new, resumed, forked). Implementing it is the capability; `AutoRef` is the switch: a ref means every session is bound with it, `""` means auto-joining is off and the channel waits to be asked, like Slack and Telegram. The colleague channel implements it and returns `"*"` only with `WithAutoJoin()`. A channel whose conversations are 1:1 with something fixed (a Slack channel, a bot) must not implement it: the second session would fail to open.
-- `agent.SenderOrigins` (`OwnsOrigin(id, origin string) bool`): for a channel whose turns carry the sender in their origin, so a turn that was not delivered in this run (a schedule fired after a restart) is still routed to the right conversation.
+- `agent.SenderOrigins` (`OwnsOrigin(id string, origin types.Origin) bool`): for a channel whose turns carry the sender in their origin, so a turn that was not delivered in this run (a schedule fired after a restart) is still routed to the right conversation.
 
 A channel can read a read-only view of its session from the `Listen` context with `agent.SessionViewOf(ctx)` (`Info`, `Context`, `Quota`). It has no way to change the session.
 
 ## Schedules and channels
 
-A schedule created while answering a channel conversation fires back into that conversation, provided the session reaches it by a durable route (the conversation itself, a sub-conversation such as a thread, or an origin the channel owns through `SenderOrigins`). Otherwise the scheduled prompt fires with no origin. This needs `AgentWithScheduler`; see [Scheduled prompts](../using/scheduling.md).
+A schedule created while answering a channel conversation fires back into that conversation, provided the session reaches it by a durable route (the conversation itself, whatever other attributes such as a thread it carries, or an origin the channel owns through `SenderOrigins`). Otherwise it fires with origin `schedule` (attributes `slug` and `from`, where it was asked from), never as the person's. This needs `AgentWithScheduler`; see [Scheduled prompts](../using/scheduling.md).
 
 ## Running frontends on an embedded agent
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/gurcuff91/harness/types"
 	"strings"
 
 	"github.com/gurcuff91/harness/client"
@@ -292,7 +293,7 @@ func (t *TUI) consumeEvents(ctx context.Context, events <-chan client.Event) {
 				// the icon for its origin. This is the single echo path for prompts
 				// the TUI didn't originate (e.g. scheduled) and for user prompts too.
 				msg := evt.Text
-				origin := evt.Origin
+				origin := types.Origin{Kind: evt.Origin, Attrs: evt.OriginAttrs}
 				if msg != "" {
 					t.addRaw(ansi.Primary(promptIcon(origin, msg) + " " + msg))
 				}
@@ -303,7 +304,7 @@ func (t *TUI) consumeEvents(ctx context.Context, events <-chan client.Event) {
 				// Backend dequeued a follow-up and is starting its turn. Echo the
 				// prompt now (single source of truth for queued prompts).
 				msg := evt.Text
-				origin := evt.Origin
+				origin := types.Origin{Kind: evt.Origin, Attrs: evt.OriginAttrs}
 				t.withView(func() {
 					if t.queueCount > 0 {
 						t.queueCount--

@@ -24,8 +24,15 @@ import (
 
 var queueNow = time.Date(2026, 12, 6, 14, 5, 16, 0, time.UTC)
 
-func qp(text, display, origin string, at time.Time) types.QueuedPrompt {
-	return types.QueuedPrompt{Text: text, DisplayText: display, Origin: origin, QueuedAt: at}
+func qp(text, display, origin string, at time.Time, attrs ...string) types.QueuedPrompt {
+	q := types.QueuedPrompt{Text: text, DisplayText: display, Origin: origin, QueuedAt: at}
+	for i := 0; i+1 < len(attrs); i += 2 {
+		if q.OriginAttrs == nil {
+			q.OriginAttrs = map[string]string{}
+		}
+		q.OriginAttrs[attrs[i]] = attrs[i+1]
+	}
+	return q
 }
 
 func plainQueue(q []types.QueuedPrompt, busy bool) string {
@@ -37,8 +44,8 @@ func plainQueue(q []types.QueuedPrompt, busy bool) string {
 func TestRenderQueueLayout(t *testing.T) {
 	q := []types.QueuedPrompt{
 		qp("arregla el test de rpc\ny corre la suite", "", "user", queueNow.Add(-125*time.Second)),
-		qp(`<slack user="U01" channel="C0456">hola</slack>`, "", "slack:C0456", queueNow.Add(-96*time.Second)),
-		qp("<scheduled slug=\"cleanup\">\nclean\n</scheduled>", "", "user", queueNow.Add(-74*time.Second)),
+		qp("hola", "", "slack", queueNow.Add(-96*time.Second), "conversation", "C0456", "user", "U01"),
+		qp("clean", "", "schedule", queueNow.Add(-74*time.Second), "slug", "cleanup"),
 		qp("BODY OF A SKILL, very long", "Skill:release-notes", "user", queueNow.Add(-12*time.Second)),
 	}
 	want := strings.Join([]string{
@@ -48,13 +55,11 @@ func TestRenderQueueLayout(t *testing.T) {
 		"     arregla el test de rpc",
 		"     y corre la suite",
 		"",
-		"  2  ⇌  slack:C0456  14:03:40  (1m 36s)",
-		`     <slack user="U01" channel="C0456">hola</slack>`,
+		"  2  ⇌  slack  14:03:40  (1m 36s)",
+		"     hola",
 		"",
 		"  3  ◷  scheduled · cleanup  14:04:02  (1m 14s)",
-		`     <scheduled slug="cleanup">`,
 		"     clean",
-		"     </scheduled>",
 		"",
 		"  4  ❯  you  14:05:04  (12s)",
 		"     Skill:release-notes",
