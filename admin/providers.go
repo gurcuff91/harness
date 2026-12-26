@@ -286,19 +286,47 @@ func (p *Providers) Quota(ctx context.Context, name string, refresh bool) (q *ty
 // ErrConflict when a login is already in progress (409, e.g. codex's callback
 // port is busy).
 func (p *Providers) OAuthStart(provider string) (authURL, verifier string, err error) {
-	flow, err := oauthflow.For(provider)
-	if err != nil {
-		return "", "", mark(ErrNotFound, err)
-	}
-	authURL, verifier, err = flow.Start()
-	if err != nil {
-		return "", "", mark(ErrConflict, err)
-	}
-	return authURL, verifier, nil
+	st, err := p.OAuthStartInfo(provider)
+	return st.AuthURL, st.VerifierCode, err
 }
 
-// OAuthExchange swaps the code the user pasted back for credentials. It does
-// NOT connect the provider: pass them to Connect. ErrNotFound for a provider
+// OAuthStartInfo is a start's whole answer: AuthURL and VerifierCode (as
+// OAuthStart), Flow — what the person does next: "paste_code" (open the URL,
+// paste back the code the page shows) or "device_code" (open the URL and
+// confirm UserCode there; nothing is pasted, OAuthExchange waits for the
+// approval) — and UserCode for a device-code flow.
+type OAuthStartInfo struct {
+	AuthURL      string `json:"auth_url"`
+	VerifierCode string `json:"verifier_code"`
+	UserCode     string `json:"user_code,omitempty"`
+	Flow         string `json:"flow"`
+}
+
+// OAuthStartInfo begins a login like OAuthStart and answers the whole start
+// (see OAuthStartInfo the type). Same errors as OAuthStart.
+func (p *Providers) OAuthStartInfo(provider string) (OAuthStartInfo, error) {
+	flow, err := oauthflow.For(provider)
+	if err != nil {
+		return OAuthStartInfo{}, mark(ErrNotFound, err)
+	}
+	if df, ok := flow.(oauthflow.DeviceFlow); ok {
+		st, err := df.StartDevice()
+		if err != nil {
+			return OAuthStartInfo{}, mark(ErrUpstream, err)
+		}
+		return OAuthStartInfo{AuthURL: st.AuthURL, VerifierCode: st.VerifierCode, UserCode: st.UserCode, Flow: st.Flow}, nil
+	}
+	authURL, verifier, err := flow.Start()
+	if err != nil {
+		return OAuthStartInfo{}, mark(ErrConflict, err)
+	}
+	return OAuthStartInfo{AuthURL: authURL, VerifierCode: verifier, Flow: oauthflow.FlowPasteCode}, nil
+}
+
+// OAuthExchange swaps the code the user pasted back for credentials — or, for
+// a device-code flow, WAITS for the approval (code is ignored; verifier is the
+// device code), up to the login's expiry. It does NOT connect the provider:
+// pass them to Connect. ErrNotFound for a provider
 // with no OAuth flow; ErrInvalid when the verifier is empty (400); ErrUpstream
 // when the exchange fails (502).
 func (p *Providers) OAuthExchange(provider, code, verifier string) (*types.Credentials, error) {

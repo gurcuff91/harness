@@ -43,17 +43,17 @@ func (s *Server) handleOAuth(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	if req.ExchangeCode == "" {
-		authURL, verifierCode, err := s.admin.Providers.OAuthStart(provider)
+		st, err := s.admin.Providers.OAuthStartInfo(provider)
 		if err != nil {
 			// 404 a provider with no OAuth flow; 409 a login already in
 			// progress (codex-oauth's callback port is busy).
 			writeAdminErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{
-			"auth_url":      authURL,
-			"verifier_code": verifierCode,
-		})
+		// flow says what the person does next: "paste_code" (paste back the
+		// code the page shows) or "device_code" (confirm user_code in the
+		// browser; nothing is pasted and the exchange waits for the approval).
+		writeJSON(w, http.StatusOK, st)
 		return
 	}
 

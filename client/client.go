@@ -276,6 +276,26 @@ func (c *Client) ProviderQuota(name string, refresh bool) (*types.Quota, error) 
 
 // ── Native OAuth (PKCE) login ────────────────────────────────────────────
 
+// OAuthStart is the whole answer of a login's start (see StartOAuthFlow).
+type OAuthStart struct {
+	AuthURL      string `json:"auth_url"`
+	VerifierCode string `json:"verifier_code"`
+	// UserCode is the code the person confirms in the browser (device_code).
+	UserCode string `json:"user_code,omitempty"`
+	// Flow: "paste_code" (paste back the code the page shows) or "device_code"
+	// (confirm UserCode; nothing is pasted, ExchangeOAuth waits for the
+	// approval and its exchangeCode is ignored). Empty from an older server:
+	// read it as "paste_code".
+	Flow string `json:"flow,omitempty"`
+}
+
+// StartOAuthFlow begins a provider's login and answers the whole start: what
+// StartOAuth returns plus the flow kind and, for a device-code flow, the code
+// the person confirms.
+func (c *Client) StartOAuthFlow(provider string) (*OAuthStart, error) {
+	return decode[*OAuthStart](c, "POST", "/api/oauth/"+provider, map[string]any{})
+}
+
 // StartOAuth begins a provider's native OAuth PKCE flow: returns the URL the
 // caller must open in a browser (this client never opens one itself — see
 // internal/browseropen for CLI/TUI's shared helper) and the PKCE verifier

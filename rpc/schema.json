@@ -314,12 +314,19 @@
         "auth_url": {
           "type": "string"
         },
+        "flow": {
+          "type": "string"
+        },
+        "user_code": {
+          "type": "string"
+        },
         "verifier_code": {
           "type": "string"
         }
       },
       "required": [
         "auth_url",
+        "flow",
         "verifier_code"
       ],
       "type": "object"

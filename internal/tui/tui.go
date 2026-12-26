@@ -52,7 +52,9 @@ type tokensInfo struct {
 type TUI struct {
 	agent  *agent.Agent
 	client *client.Client
-	addr   string
+	// openURL replaces opening the default browser (tests).
+	openURL func(string)
+	addr    string
 
 	// Flags.
 	overrideModel    string

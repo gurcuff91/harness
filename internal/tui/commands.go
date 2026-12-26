@@ -468,12 +468,22 @@ func (t *TUI) cmdConnect(args []string) {
 	// API-key path already does. Provider-agnostic — a new OAuth provider
 	// needs no change here.
 	if t.providerIsSubscription(provider) {
-		authURL, verifierCode, err := t.client.StartOAuth(provider)
+		st, err := t.client.StartOAuthFlow(provider)
 		if err != nil {
 			t.showWarn(fmt.Sprintf("connect %s: %s", provider, err.Error()))
 			return
 		}
-		browseropen.Open(authURL)
+		authURL, verifierCode := st.AuthURL, st.VerifierCode
+		t.openBrowser(authURL)
+		if st.Flow == "device_code" {
+			// Nothing to paste: the person confirms the code in the browser and
+			// the exchange waits for the approval (on its own goroutine).
+			t.addRaw(ansi.Dimmed("Opening your browser to sign in…\n"+
+				"If it doesn't open, go to this URL:\n"+authURL+"\n") +
+				"Confirm this code there: " + ansi.Accent(st.UserCode) + ansi.Dimmed("\nWaiting for the approval…"))
+			go t.completeOAuthConnect(provider, verifierCode, "")
+			return
+		}
 		t.addRaw(ansi.Dimmed("Opening your browser to authenticate…\n" +
 			"If it doesn't open, paste this URL manually:\n" + authURL))
 		t.pending = &pendingValue{cmd: "connect", args: []string{provider}, oauthVerifier: verifierCode}
@@ -499,6 +509,15 @@ func (t *TUI) cmdConnect(args []string) {
 		t.loadSessionCommands()
 		t.addRaw(ansi.Accent("✔") + " " + ansi.Dimmed("connected "+provider))
 	}()
+}
+
+// openBrowser opens url (t.openURL in tests, the default browser otherwise).
+func (t *TUI) openBrowser(url string) {
+	if t.openURL != nil {
+		t.openURL(url)
+		return
+	}
+	browseropen.Open(url)
 }
 
 // providerIsSubscription reports whether a provider authenticates via OAuth /

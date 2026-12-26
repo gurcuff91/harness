@@ -36,6 +36,7 @@ var admCovered = map[string]string{
 	"Providers.RegisterAnthropic":  "admin/providers/register_anthropic",
 	"Providers.RegisterResponses":  "admin/providers/register_responses",
 	"Settings.SetSafetyIdentifier": "admin/settings/set_safety_identifier",
+	"Providers.OAuthStartInfo":     "admin/providers/oauth_start",
 	"Providers.Unregister":         "admin/providers/unregister",
 
 	"Settings.Get":              "admin/settings/get",

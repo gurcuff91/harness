@@ -260,3 +260,20 @@ func TestOAuthErrors(t *testing.T) {
 		t.Fatalf("claude start: %q %q %v", u, v, err)
 	}
 }
+
+// OAuthStartInfo is the whole start answer: a paste-code flow says so (and
+// has no user code); OAuthStart keeps its old shape for the same call.
+func TestOAuthStartInfoPasteCode(t *testing.T) {
+	ad := admin.New()
+	defer ad.Close()
+	st, err := ad.Providers.OAuthStartInfo("claude-oauth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Flow != "paste_code" || st.UserCode != "" || !strings.Contains(st.AuthURL, "code_challenge=") || st.VerifierCode == "" {
+		t.Errorf("start = %+v", st)
+	}
+	if _, err := ad.Providers.OAuthStartInfo("openai"); !errors.Is(err, admin.ErrNotFound) {
+		t.Errorf("a provider with no flow: %v", err)
+	}
+}

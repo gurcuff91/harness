@@ -48,6 +48,8 @@ func For(provider string) (OauthFlow, error) {
 		return NewClaudeOauthFlow(), nil
 	case "codex-oauth":
 		return NewCodexOauthFlow(), nil
+	case "meta-oauth":
+		return NewMetaOauthFlow(), nil
 	default:
 		return nil, fmt.Errorf("no OAuth flow for provider: %s", provider)
 	}

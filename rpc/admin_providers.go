@@ -159,14 +159,21 @@ type AdminProvidersOAuthStartParams struct {
 type AdminProvidersOAuthStartResult struct {
 	AuthURL      string `json:"auth_url"`
 	VerifierCode string `json:"verifier_code"`
+	// UserCode is the code the person confirms in the browser (device_code
+	// flow only).
+	UserCode string `json:"user_code,omitempty"`
+	// Flow is what the person does next: "paste_code" (paste back the code the
+	// page shows) or "device_code" (confirm user_code; nothing is pasted and
+	// oauth_exchange waits for the approval, its exchange_code ignored).
+	Flow string `json:"flow"`
 }
 
 func opAdmProvidersOAuthStart(_ context.Context, s *Server, p AdminProvidersOAuthStartParams) (AdminProvidersOAuthStartResult, error) {
-	u, v, err := s.Admin().Providers.OAuthStart(p.Provider)
+	st, err := s.Admin().Providers.OAuthStartInfo(p.Provider)
 	if err != nil {
 		return AdminProvidersOAuthStartResult{}, err
 	}
-	return AdminProvidersOAuthStartResult{AuthURL: u, VerifierCode: v}, nil
+	return AdminProvidersOAuthStartResult{AuthURL: st.AuthURL, VerifierCode: st.VerifierCode, UserCode: st.UserCode, Flow: st.Flow}, nil
 }
 
 // AdminProvidersOAuthExchangeParams are the params of
