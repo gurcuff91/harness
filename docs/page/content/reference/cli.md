@@ -274,6 +274,7 @@ harness version
 | `OPENAI_API_KEY` | API key for `openai`. |
 | `MINIMAX_API_KEY` | API key for `minimax`. |
 | `SYNTHETIC_API_KEY` | API key for `synthetic`. |
+| `META_MODEL_API_KEY` | API key for `meta` (Meta Model API). |
 | `OPENCODE_GO_API_KEY` | API key for `opencode-go`. |
 | `OLLAMA_CLOUD_API_KEY` | API key for `ollama-cloud`. |
 | `OLLAMA_URL` | Base URL of the local Ollama server (default `http://localhost:11434`). |

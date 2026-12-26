@@ -289,6 +289,25 @@ enum and a `RegisterResponses`). Deferred on purpose — see the
 `TODO(openai-responses)` markers in `internal/providers/registry.go` and
 `internal/config/settings.go`. The proxy side already serves that dialect.
 
+### The OpenAI Responses dialect is shared (`internal/providers/llm/openai_responses.go`, v0.145.0)
+
+The third dialect next to `llm/openai.go` (Chat Completions) and `llm/anthropic.go` (Messages): the request body, the input translation (encrypted reasoning replayed only with its id and `summary: []`), and the `response.*` parser. A provider adds only what is its own through `llm.ResponsesRequest` (`ProviderName`, `PromptCacheKey`, `Reasoning func(level, model)`) and `llm.DoResponsesStream(ctx, client, url, headers, req, cb)`. Used by `codex-oauth` (which keeps OAuth, its identity headers, catalog, quota and the 401 "re-authenticate" wrapping) and `meta`. **A provider of this dialect never imports another one's code.** Rules that are easy to break:
+
+- **`input_tokens` INCLUDES the cached tokens** (measured: Codex 3619 in / 3616 cached, Meta 6024 / 6004): the parser reports fresh = input − cached − written, each clamped. Before v0.145.0 Codex counted the cached ones twice.
+- **`response.incomplete` is terminal** (the output budget ran out; measured on Meta, all of it can go to reasoning) and the **`error` event** is the provider's error, not a dropped stream; a stream that closes with no terminal event still is.
+- **The encrypted reasoning is kept even with no readable summary** (a thinking part with `Signature` + `OpenAIItemID` and no `Content`): before, it was kept only when summary text had streamed, so on most turns it was never replayed. ACP's replay skips a thinking part with no text.
+- `max_output_tokens` is never sent (Codex's backend rejects it). `tool_choice` is always `"auto"` (Meta 400s on anything else).
+- Golden tests (`internal/providers/codex_golden_test.go`, `testdata/responses/`) pin Codex's request bytes and stream results, and the parser runs on Meta's REAL captured streams; `HARNESS_UPDATE_GOLDEN=1` rewrites them — only for an intended change, reviewed as a diff.
+
+### Meta Model API (`internal/providers/meta.go`, v0.145.0) — measured, not assumed
+
+Design: `docs/plans/2026-12-26-meta-provider-design.md`. `meta/<model>` (no default model), key `harness connect meta` or **`META_MODEL_API_KEY`** (provider-prefixed by the owner's decision; Meta's own docs say `MODEL_API_KEY`, which is NOT read). Measured live (2026-12-26):
+
+- **API key only, pay-as-you-go.** A Muse Code subscription's credential is "for use with Muse Code only"; the browser sign-in is undocumented — there is no `meta-oauth`.
+- **`GET /v1/models` needs the key** (401 otherwise), so it validates a key for free; it returns ids only. Chat models are kept by prefix (`muse-wonder-`, `muse-spark-`, `muse-ember-`: 6 of 12 ids); limits and prices come from `metaModels` (source `registry`), and an unknown id of a known family takes its family's newest row (source `inferred`).
+- **These models always reason** (`effort: none` is a 400): harness's `off` is sent as `minimal`, an effort is ALWAYS sent (omitted, Wonder and Ember run at `max`), `max` is sent only where the model takes it (`EffortLevels["max"]`; spark-1.2/1.1 get `xhigh`), and `reasoning.summary: "auto"` (Spark sends a summary; Ember never did).
+- **Codex's request shape works unchanged**: the docs' "`phase: commentary` required" and strict ordering of reasoning items were NOT enforced. Cache writes are free; `prompt_cache_key` is one stable `harness` (Meta asks for one per application). No quota endpoint (only `x-ratelimit-*` headers): no `/info` quota.
+
 ### Synthetic (`internal/providers/synthetic.go`) — an OpenAI-dialect provider measured, not assumed
 
 `synthetic/hf:zai-org/GLM-4.7-Flash` (key: `harness connect synthetic` or `SYNTHETIC_API_KEY`). Everything below was MEASURED against the live API (Synthetic's own documentation leaves most of it out), and each point is a test:

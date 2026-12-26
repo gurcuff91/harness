@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.145.0] - 2026-12-26
+
+### Added — `meta`: Meta Model API (Muse Wonder, Spark and Ember)
+- **Connect:** `harness connect meta`, or `META_MODEL_API_KEY`, then `--model meta/muse-spark-1.3` (coding), `meta/muse-wonder-1.0` (the strongest, in preview) or `meta/muse-ember-1.1` (very cheap, good for sub-agents). There is no default model, as with every provider.
+- **Billing:** pay-as-you-go API key only. A Muse Code subscription does not reach this API.
+- **Protocol:** it runs on the OpenAI Responses API, because only that API carries the model's reasoning from one request to the next (encrypted); on Chat Completions, Meta redacts the reasoning for outside callers.
+- **Reasoning levels:** these models always reason, so `off` runs them at `minimal`, their lowest level. A level is always sent, because without one Wonder and Ember run at `max`, their most expensive. `max` becomes `xhigh` on the models that lack it.
+- **Models:** `/v1/models` gives ids only. Harness offers the six chat models by prefix and describes their limits and prices from a built-in table; a new version of a known family takes its family's values.
+- **Measured live, not taken from the docs.** Requests left without Meta's `phase` field were accepted, although the docs say it is required. Effort `none`, a `tool_choice` other than `auto`, and `max` on spark-1.2 are rejected with 400.
+- **Live check with the real binary** (a Go module with a failing test: run the tests, fix, run again; judged by the file and `go test`):
+  - `meta/muse-ember-1.1` fixed it;
+  - `meta/muse-spark-1.3` fixed it in 4 tool calls for $0.018 (9,137 fresh input, 33,348 cached, 456 output);
+  - `codex-oauth` fixed it on the shared code.
+
+### Changed — the OpenAI Responses dialect is shared: `internal/providers/llm/openai_responses.go`
+- What was inside `codex_oauth.go` (the request, the input translation, the encrypted-reasoning replay and the stream parser) is now the third dialect, next to Chat Completions and Messages. `codex-oauth` keeps only what is Codex's own, and `meta` uses the same code without importing Codex's.
+- Golden tests recorded before the move prove Codex sends the same bytes and parses the same streams. The one change is the provider name in a failed-response error: `codex response failed` is now `codex-oauth response failed`.
+
+### Fixed — Codex (and every Responses provider)
+- **Cached input was counted twice.** `input_tokens` already includes `cached_tokens`; measured on Codex, it reported 3,619 input with 3,616 cached. Fresh input is now `input − cached`, which lowers the shown input and its cost on every cached Codex turn.
+- **The encrypted reasoning was replayed only when a readable summary had streamed.** Without a summary, which is most turns, the model's reasoning was dropped from the next request. It is now kept and replayed whenever there is a payload.
+- **`response.incomplete`** (output budget exhausted) ends the turn instead of failing it as a dropped connection.
+- **The `error` stream event** (for example, the server shutting down) is reported as the provider's error, with its code and message.
+
 ## [0.144.1] - 2026-12-25
 
 ### Fixed — what a prompt's origin stores is what the model reads
