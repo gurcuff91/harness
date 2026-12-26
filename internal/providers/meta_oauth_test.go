@@ -249,3 +249,33 @@ func TestMetaOAuthUpstream(t *testing.T) {
 		t.Errorf("dialect/cred = %s/%s", m.Dialect(), m.CredentialType())
 	}
 }
+
+// A hidden -contributor model, or one without tools or text output, is not
+// offered.
+func TestMetaOAuthFiltersHiddenAndNonChat(t *testing.T) {
+	body := []byte(`{"data":[
+{"id":"a-contributor","metadata":{"muse-code":{"is_hidden":true,"tool_call":true,"modalities":{"input":["text"],"output":["text"]}}}},
+{"id":"b-contributor","metadata":{"muse-code":{"is_hidden":false,"tool_call":false,"modalities":{"input":["text"],"output":["text"]}}}},
+{"id":"c-contributor","metadata":{"muse-code":{"is_hidden":false,"tool_call":true,"modalities":{"input":["text"],"output":["image"]}}}},
+{"id":"d-contributor","metadata":{"muse-code":{"is_hidden":false,"tool_call":true,"modalities":{"input":["text"],"output":["text"]}}}},
+{"id":"e-contributor"}]}`)
+	metas, err := metaOAuthModels(body)
+	if err != nil || len(metas) != 1 || metas[0].ID != "d-contributor" {
+		t.Errorf("models = %+v, %v", metas, err)
+	}
+}
+
+// An account without an active subscription does not connect, and says why.
+func TestMetaOAuthNoSubscription(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"api_key":"LLM_x","base_url":"x","is_subs_active":false,"action_url":"https://accountscenter.meta.com/muse_code/"}`)
+	}))
+	defer srv.Close()
+	t.Cleanup(config.SwapStoresForTest(configstore.NewInMemoryStore(), configstore.NewInMemoryStore()))
+	m := NewMetaOAuth()
+	m.apiBase = srv.URL
+	err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, ""))
+	if err == nil || !strings.Contains(err.Error(), "no active Muse Code subscription") || !strings.Contains(err.Error(), "accountscenter") {
+		t.Errorf("err = %v", err)
+	}
+}
