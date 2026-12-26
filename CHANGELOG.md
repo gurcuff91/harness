@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.147.3] - 2026-12-26
+
+### Changed — provider display names say what you are using
+The name a person reads changes; the ids (`--model`, `harness connect`) do not. It appears in the TUI's `/connect` palette and model picker, and in `GET /api/providers` `display_name`.
+
+| Provider | Display name, before | Now |
+|---|---|---|
+| `claude-oauth` | Claude OAuth | **Claude Code** |
+| `codex-oauth` | Codex OAuth | **Codex (ChatGPT)** |
+| `meta-oauth` | Meta OAuth | **Muse Code** |
+| `anthropic` | Anthropic | **Anthropic API** |
+| `openai` | OpenAI | **OpenAI API** |
+
+- The subscriptions are named after the product, and the pay-per-token APIs say "API", so the two read apart.
+- `meta` (Meta Model API), `opencode-go`, `synthetic`, `minimax`, `ollama-cloud` and `ollama` are unchanged. Custom providers keep the name you give them.
+
 ## [0.147.2] - 2026-12-26
 
 ### Fixed — switching model mid-session no longer fails with "encrypted_content was not issued to this caller"

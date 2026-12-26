@@ -82,7 +82,7 @@ func NewCodexOAuth() (*CodexOAuth, error) {
 }
 
 func (c *CodexOAuth) Name() string                         { return "codex-oauth" }
-func (c *CodexOAuth) DisplayName() string                  { return "Codex OAuth" }
+func (c *CodexOAuth) DisplayName() string                  { return "Codex (ChatGPT)" }
 func (c *CodexOAuth) Description() string                  { return describeState(c) }
 func (c *CodexOAuth) CredentialType() types.CredentialType { return types.CredTypeOAuth }
 

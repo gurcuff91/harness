@@ -35,7 +35,7 @@ func NewAnthropic() *Anthropic {
 }
 
 func (a *Anthropic) Name() string        { return "anthropic" }
-func (a *Anthropic) DisplayName() string { return "Anthropic" }
+func (a *Anthropic) DisplayName() string { return "Anthropic API" }
 func (a *Anthropic) Description() string { return describeState(a) }
 func (a *Anthropic) ActivationSource() ActivationSource {
 	// A failing credentials store keeps the last known state (see activationOfAPIKey).

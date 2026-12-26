@@ -94,7 +94,7 @@ func NewMetaOAuth() *MetaOAuth {
 }
 
 func (m *MetaOAuth) Name() string                         { return "meta-oauth" }
-func (m *MetaOAuth) DisplayName() string                  { return "Meta OAuth" }
+func (m *MetaOAuth) DisplayName() string                  { return "Muse Code" }
 func (m *MetaOAuth) Description() string                  { return describeState(m) }
 func (m *MetaOAuth) CredentialType() types.CredentialType { return types.CredTypeOAuth }
 func (m *MetaOAuth) Dialect() string                      { return DialectOpenAIResponses }

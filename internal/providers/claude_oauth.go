@@ -80,7 +80,7 @@ func NewClaudeOAuth() (*ClaudeOAuth, error) {
 }
 
 func (c *ClaudeOAuth) Name() string        { return "claude-oauth" }
-func (c *ClaudeOAuth) DisplayName() string { return "Claude OAuth" }
+func (c *ClaudeOAuth) DisplayName() string { return "Claude Code" }
 func (c *ClaudeOAuth) Description() string { return describeState(c) }
 
 func (c *ClaudeOAuth) ActivationSource() ActivationSource {

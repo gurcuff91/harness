@@ -36,7 +36,7 @@ type Provider interface {
 	// Name returns the provider slug (e.g. "anthropic", "openai", "ollama").
 	Name() string
 	// DisplayName returns the human-friendly provider name (e.g. "OpenAI",
-	// "Anthropic", "Claude OAuth"). Used for UI rendering in palettes/menus.
+	// "Anthropic API", "Claude Code"). Used for UI rendering in palettes/menus.
 	DisplayName() string
 	// Description returns a short, dynamic blurb about the provider's current
 	// state — e.g. "12 models" when connected, "subscription" for OAuth, or

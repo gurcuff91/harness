@@ -97,7 +97,7 @@ func (o *OpenAI) Disconnect() error {
 }
 
 func (o *OpenAI) Name() string        { return "openai" }
-func (o *OpenAI) DisplayName() string { return "OpenAI" }
+func (o *OpenAI) DisplayName() string { return "OpenAI API" }
 func (o *OpenAI) Description() string { return describeState(o) }
 func (o *OpenAI) ActivationSource() ActivationSource {
 	// A failing credentials store keeps the last known state (see activationOfAPIKey).
