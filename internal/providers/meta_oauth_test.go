@@ -135,11 +135,18 @@ func TestMetaOAuthModelsAreTheContributorOnes(t *testing.T) {
 	var ids []string
 	for _, x := range m.Models() {
 		ids = append(ids, x.ID)
-		if !x.IsSubscription || x.InputPrice != 0 || x.ContextWindow != 1007997 || x.MaxTokens != 128000 || !x.Vision || !x.Thinking {
+		if !x.IsSubscription || x.ContextWindow != 1007997 || x.MaxTokens != 128000 || !x.Vision || !x.Thinking {
 			t.Errorf("%s: %+v", x.ID, x)
 		}
 		if x.Sources[types.FieldContextWindow] != types.SourceProvider {
 			t.Errorf("%s: sources = %v", x.ID, x.Sources)
+		}
+		// The per-token prices of the same model on Meta Model API (meta's
+		// table): what the usage WOULD cost — the footer shows it with
+		// "(sub)", as claude-oauth and codex-oauth do. Never charged.
+		base := metaModelMeta(strings.TrimSuffix(x.ID, "-contributor"))
+		if x.InputPrice != base.InputPrice || x.OutputPrice != base.OutputPrice || x.CacheRead != base.CacheRead || x.InputPrice == 0 || x.Sources[types.FieldPricing] != types.SourceRegistry {
+			t.Errorf("%s: prices %v/%v/%v (src %s), want meta's %v/%v/%v", x.ID, x.InputPrice, x.OutputPrice, x.CacheRead, x.Sources[types.FieldPricing], base.InputPrice, base.OutputPrice, base.CacheRead)
 		}
 	}
 	sort.Strings(ids)

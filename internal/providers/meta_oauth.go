@@ -307,7 +307,8 @@ func (m *MetaOAuth) fetchModelsWith(token string) ([]types.ModelMeta, error) {
 
 // metaOAuthModels keeps the subscription's chat models from /muse-code/models:
 // a "-contributor" id, not hidden, with tools and text output. Limits and
-// effort levels are the catalog's (source provider); price 0 (flat fee).
+// effort levels are the catalog's (source provider); prices are the plain
+// model's on Meta Model API — what the usage would cost, never charged.
 func metaOAuthModels(body []byte) ([]types.ModelMeta, error) {
 	var list struct {
 		Data []struct {
@@ -346,17 +347,26 @@ func metaOAuthModels(body []byte) ([]types.ModelMeta, error) {
 		if name == "" {
 			name = d.ID
 		}
+		// Prices: the per-token prices of the same model on Meta Model API
+		// (meta's table), so a session shows what the usage WOULD cost, marked
+		// "(sub)" — what claude-oauth and codex-oauth do with their real
+		// prices. The subscription charges nothing per token.
+		base := metaModelMeta(strings.TrimSuffix(d.ID, metaOAuthModelSuffix))
 		out = append(out, types.ModelMeta{
 			ID: d.ID, DisplayName: name,
 			ContextWindow: md.Limit.Context, MaxTokens: md.Limit.Output,
 			Vision:         contains(md.Modalities.Input, "image"),
 			Thinking:       md.Reasoning,
 			EffortLevels:   levels,
+			InputPrice:     base.InputPrice,
+			OutputPrice:    base.OutputPrice,
+			CacheRead:      base.CacheRead,
+			CacheWrite:     base.CacheWrite,
 			IsSubscription: true,
 			Sources: map[string]string{
 				types.FieldDisplayName: types.SourceProvider, types.FieldContextWindow: types.SourceProvider,
 				types.FieldMaxTokens: types.SourceProvider, types.FieldVision: types.SourceProvider,
-				types.FieldThinking: types.SourceProvider, types.FieldPricing: types.SourceProvider,
+				types.FieldThinking: types.SourceProvider, types.FieldPricing: base.Sources[types.FieldPricing],
 			},
 		})
 	}

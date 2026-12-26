@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.147.1] - 2026-12-26
+
+### Fixed — `meta-oauth` shows what its usage would cost
+- **Before:** the subscription's models had price 0, so a session's cost read `$0.000 (sub)`.
+- **Now:** they carry the per-token prices of the same model on Meta Model API (Spark: $1.25 input, $4.25 output and $0.15 cached, per million tokens). The footer shows what the usage would cost, marked `(sub)`, as `claude-oauth` and `codex-oauth` do with their real prices.
+- **Billing is unchanged:** the subscription still charges nothing per token, and `/info` shows its real usage, the 5-hour and weekly windows.
+- **Cache writes:** Meta reports no cache writes (measured: its usage has only `cached_tokens`) and charges nothing for them, so `W` stays 0. It is not a bug.
+
 ## [0.147.0] - 2026-12-26
 
 ### Added — `meta-oauth`: a Muse Code subscription as a provider
