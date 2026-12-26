@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.147.0] - 2026-12-26
+
+### Added — `meta-oauth`: a Muse Code subscription as a provider
+- `harness connect meta-oauth` shows a code, opens the browser, and connects as soon as you approve it there; nothing is pasted. Then use `--model meta-oauth/muse-spark-1.3-contributor` (also `muse-wonder-1.0-contributor` and `muse-spark-1.2-contributor`, the models the subscription covers).
+- There is no per-token cost, and `/info` shows the plan and its 5-hour and weekly usage.
+- **Measured live** on the owner's account, by watching Muse Code 1.5.5's own login through a local proxy:
+  - **Login:** the OAuth device-code grant (RFC 8628) with Muse Code's public client id. It returns an access token with no refresh token and no expiry.
+  - **Key:** that token cannot call the API itself (401). It mints an API key (`/muse-code/key`), which also returns the plan and its usage.
+  - **Chat:** `/v1/responses` with that key, with nothing of Muse in the request, the same API `meta` uses.
+  - **Catalog:** `/muse-code/models`, with real limits and effort levels.
+  - The minted key is kept in memory only and minted again on a 401; only the access token is stored. An account with no active subscription does not connect.
+- **Verified live with the real binary:**
+  - `harness connect meta-oauth` connected;
+  - 3 models listed;
+  - `/info` quota showed "Muse Code Everyday Usage", 5-hour 7%, weekly 2%;
+  - `meta-oauth/muse-spark-1.3-contributor` fixed a failing Go test with no per-token charge;
+  - Muse Code itself kept working afterwards.
+- **Terms:** Meta says this subscription credential is "for use with Muse Code only". Harness signs in as Muse Code does, as `claude-oauth` and `codex-oauth` do with their clients.
+
+### Added — device-code OAuth logins
+- **Every login start now says what the person does next:** `POST /api/oauth/{provider}`, RPC `admin/providers/oauth_start` and `admin.Providers.OAuthStartInfo` answer `flow`, plus `user_code` for a device-code flow.
+  - `"paste_code"` (Claude, Codex): paste back the code the page shows, as before.
+  - `"device_code"` (`meta-oauth`): confirm `user_code` in the browser. The exchange then waits for the approval, and its code is ignored.
+- **The CLI and the TUI follow `flow`:** for a device code they show the code and wait instead of asking for one.
+- **Compatibility:** the fields are additive. A client reading only `auth_url` and `verifier_code` is unchanged, and a missing `flow` (an older server) means paste-code. `client.StartOAuthFlow` returns the whole answer.
+- **Stored OAuth credentials:** one may now carry a refresh token and an expiry together, or neither (a device-code login gives neither). Half of the pair is still refused.
+
 ## [0.146.0] - 2026-12-27
 
 ### Added — custom providers of type `openai-responses`, and sharing a ChatGPT subscription

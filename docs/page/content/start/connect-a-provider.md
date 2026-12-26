@@ -19,6 +19,7 @@ If you omit the key for an API-key provider, Harness asks for it. OAuth provider
 |---|---|
 | `claude-oauth` | Browser login with a Claude subscription |
 | `codex-oauth` | Browser login with a ChatGPT / Codex subscription |
+| `meta-oauth` | Browser approval of a code with a Muse Code subscription (Meta) |
 | `anthropic` | API key, or `ANTHROPIC_API_KEY` |
 | `openai` | API key, or `OPENAI_API_KEY` |
 | `opencode-go` | API key, or `OPENCODE_GO_API_KEY` |
@@ -56,7 +57,7 @@ $ harness settings set thinking high                    # off | low | medium | h
 
 ### Meta Model API
 
-`meta` serves Meta's Muse models: `meta/muse-spark-1.3` (for coding), `meta/muse-wonder-1.0` (the strongest, in preview) and `meta/muse-ember-1.1` (the cheapest, good for sub-agents), plus older versions. It is pay-as-you-go: a Muse Code subscription does not reach this API. Harness talks to it over the Responses API, the one that keeps the model's reasoning across tool calls. These models always reason, so `off` runs them at `minimal`, the lowest level they have; `max` falls back to `xhigh` on the models that lack it.
+`meta` serves Meta's Muse models: `meta/muse-spark-1.3` (for coding), `meta/muse-wonder-1.0` (the strongest, in preview) and `meta/muse-ember-1.1` (the cheapest, good for sub-agents), plus older versions. It is pay-as-you-go. A **Muse Code subscription** is the separate provider `meta-oauth`: `harness connect meta-oauth` shows a code, opens the browser, and connects once you approve it there (nothing to paste). It offers the models the subscription covers (`meta-oauth/muse-spark-1.3-contributor`, `meta-oauth/muse-wonder-1.0-contributor`, `meta-oauth/muse-spark-1.2-contributor`), with no per-token cost, and `/info` shows the plan's 5-hour and weekly usage. Harness talks to it over the Responses API, the one that keeps the model's reasoning across tool calls. These models always reason, so `off` runs them at `minimal`, the lowest level they have; `max` falls back to `xhigh` on the models that lack it.
 
 An explicit `--model` is a requirement, not a hint: if it cannot be honoured, Harness exits with an error instead of quietly using another model.
 

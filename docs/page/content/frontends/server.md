@@ -187,7 +187,7 @@ The second instance sends plain Messages requests; the first applies the Claude 
 
 ## Provider quotas
 
-`GET /api/providers/{name}/quota` reports the usage windows of a provider's subscription in one format. It is available for `claude-oauth`, `codex-oauth`, `minimax`, `synthetic`, `opencode-go` and `ollama-cloud`; any other provider answers `404`.
+`GET /api/providers/{name}/quota` reports the usage windows of a provider's subscription in one format. It is available for `claude-oauth`, `codex-oauth`, `meta-oauth`, `minimax`, `synthetic`, `opencode-go` and `ollama-cloud`; any other provider answers `404`.
 
 ```bash
 $ curl -s -H "$H" "$BASE/api/providers/claude-oauth/quota"

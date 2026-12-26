@@ -388,6 +388,8 @@ Begins a provider's OAuth login: answers the URL to open and the verifier to han
 | Field | Type | Description |
 |---|---|---|
 | `auth_url` | string |  |
+| `flow` | string |  |
+| `user_code` | string (optional) |  |
 | `verifier_code` | string |  |
 
 #### `admin/providers/put_custom`
