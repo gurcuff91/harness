@@ -1,0 +1,30 @@
+data: {"type":"response.created","response":{"id":"r1"}}
+
+data: {"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_c1","summary":[]}}
+
+data: {"type":"response.reasoning_summary_text.delta","delta":"Planning "}
+
+data: {"type":"response.reasoning_summary_text.delta","delta":"the call."}
+
+data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_c1","encrypted_content":"ENC-C1","summary":[{"type":"summary_text","text":"Planning the call."}]}}
+
+data: {"type":"response.output_text.delta","delta":"checking "}
+
+data: {"type":"response.output_text.delta","delta":"now"}
+
+data: {"type":"response.output_item.added","item":{"type":"function_call","id":"fc_item1","call_id":"call_xyz","name":"Bash","arguments":""}}
+
+data: {"type":"response.function_call_arguments.delta","item_id":"fc_item1","delta":"{\"command\":"}
+
+data: {"type":"response.function_call_arguments.delta","item_id":"fc_item1","delta":"\"echo hi\"}"}
+
+data: {"type":"response.output_item.done","item":{"type":"function_call","id":"fc_item1","call_id":"call_xyz","name":"Bash","arguments":"{\"command\":\"echo hi\"}"}}
+
+data: {"type":"response.output_item.added","item":{"type":"function_call","id":"fc_item2","call_id":"call_bad","name":"Write","arguments":""}}
+
+data: {"type":"response.output_item.done","item":{"type":"function_call","id":"fc_item2","call_id":"call_bad","name":"Write","arguments":"{not json"}}
+
+data: {"type":"response.completed","response":{"usage":{"input_tokens":1234,"output_tokens":45,"input_tokens_details":{"cached_tokens":1000,"cache_write_tokens":200},"output_tokens_details":{"reasoning_tokens":30}}}}
+
+data: [DONE]
+

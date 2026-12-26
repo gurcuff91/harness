@@ -1,0 +1,16 @@
+{
+  "error": "stream ended unexpectedly before completion (no response.completed marker received) — the connection likely dropped mid-response",
+  "events": [
+    {
+      "Type": 0,
+      "Delta": "half",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    }
+  ]
+}

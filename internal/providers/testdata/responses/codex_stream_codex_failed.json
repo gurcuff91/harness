@@ -1,0 +1,16 @@
+{
+  "error": "codex response failed: {\"status\":\"failed\",\"error\":{\"code\":\"server_error\",\"message\":\"over quota\"}}",
+  "events": [
+    {
+      "Type": 0,
+      "Delta": "partial",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    }
+  ]
+}

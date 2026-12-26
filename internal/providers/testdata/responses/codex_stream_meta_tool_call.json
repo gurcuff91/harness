@@ -1,0 +1,105 @@
+{
+  "events": [
+    {
+      "Type": 0,
+      "Delta": "checking",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 2,
+      "Delta": "",
+      "ToolID": "toolu_98lFPECllE6ueBSG6fmMKYnJ",
+      "ToolName": "get_time",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 3,
+      "Delta": "{\"tz\":\"UTC\"}",
+      "ToolID": "toolu_98lFPECllE6ueBSG6fmMKYnJ",
+      "ToolName": "get_time",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 4,
+      "Delta": "",
+      "ToolID": "toolu_98lFPECllE6ueBSG6fmMKYnJ",
+      "ToolName": "get_time",
+      "ToolArgs": {
+        "tz": "UTC"
+      },
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 5,
+      "Delta": "",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 485,
+      "OutputTokens": 102,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 6,
+      "Delta": "",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    }
+  ],
+  "response": {
+    "text": "checking",
+    "message": {
+      "role": "assistant",
+      "parts": [
+        {
+          "text": "checking"
+        },
+        {
+          "tool_call": {
+            "id": "toolu_98lFPECllE6ueBSG6fmMKYnJ",
+            "name": "get_time",
+            "input": {
+              "tz": "UTC"
+            }
+          }
+        }
+      ]
+    },
+    "tool_calls": [
+      {
+        "id": "toolu_98lFPECllE6ueBSG6fmMKYnJ",
+        "name": "get_time",
+        "input": {
+          "tz": "UTC"
+        }
+      }
+    ],
+    "usage": {
+      "input_tokens": 485,
+      "output_tokens": 102
+    }
+  }
+}

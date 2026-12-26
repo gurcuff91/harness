@@ -1,0 +1,92 @@
+{
+  "model": "gpt-5",
+  "instructions": "sys",
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "\u003corigin type=\"user\"\u003e\nfix it\n\u003c/origin\u003e"
+        }
+      ]
+    },
+    {
+      "type": "reasoning",
+      "id": "rs_1:rs_2",
+      "encrypted_content": "ENC-PAYLOAD",
+      "summary": []
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "let me look"
+        }
+      ]
+    },
+    {
+      "type": "function_call",
+      "name": "Read",
+      "arguments": "{\"path\":\"/a.go\"}",
+      "call_id": "call_abc123"
+    },
+    {
+      "type": "function_call_output",
+      "call_id": "call_abc123",
+      "output": "package a"
+    },
+    {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "done"
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "again"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "name": "Read",
+      "description": "Read a file",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      }
+    }
+  ],
+  "tool_choice": "auto",
+  "parallel_tool_calls": true,
+  "stream": true,
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "prompt_cache_key": "sess-1",
+  "reasoning": {
+    "effort": "medium"
+  }
+}

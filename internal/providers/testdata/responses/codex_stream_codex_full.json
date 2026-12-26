@@ -1,0 +1,198 @@
+{
+  "events": [
+    {
+      "Type": 1,
+      "Delta": "Planning ",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 1,
+      "Delta": "the call.",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 0,
+      "Delta": "checking ",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 0,
+      "Delta": "now",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 2,
+      "Delta": "",
+      "ToolID": "toolu_2ZhGSn0xNJMbO6omK91HQrIg",
+      "ToolName": "Bash",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 3,
+      "Delta": "{\"command\":",
+      "ToolID": "toolu_2ZhGSn0xNJMbO6omK91HQrIg",
+      "ToolName": "Bash",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 3,
+      "Delta": "\"echo hi\"}",
+      "ToolID": "toolu_2ZhGSn0xNJMbO6omK91HQrIg",
+      "ToolName": "Bash",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 4,
+      "Delta": "",
+      "ToolID": "toolu_2ZhGSn0xNJMbO6omK91HQrIg",
+      "ToolName": "Bash",
+      "ToolArgs": {
+        "command": "echo hi"
+      },
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 2,
+      "Delta": "",
+      "ToolID": "toolu_E8fLwWV2AOVpi3EWt7dYrpHJ",
+      "ToolName": "Write",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 4,
+      "Delta": "",
+      "ToolID": "toolu_E8fLwWV2AOVpi3EWt7dYrpHJ",
+      "ToolName": "Write",
+      "ToolArgs": {
+        "_raw_": "{not json"
+      },
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 5,
+      "Delta": "",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 1234,
+      "OutputTokens": 45,
+      "CacheRead": 1000,
+      "CacheWrite": 0
+    },
+    {
+      "Type": 6,
+      "Delta": "",
+      "ToolID": "",
+      "ToolName": "",
+      "ToolArgs": null,
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CacheRead": 0,
+      "CacheWrite": 0
+    }
+  ],
+  "response": {
+    "text": "checking now",
+    "message": {
+      "role": "assistant",
+      "parts": [
+        {
+          "thinking": {
+            "content": "Planning the call.",
+            "signature": "ENC-C1",
+            "openai_item_id": "rs_c1"
+          }
+        },
+        {
+          "text": "checking now"
+        },
+        {
+          "tool_call": {
+            "id": "toolu_2ZhGSn0xNJMbO6omK91HQrIg",
+            "name": "Bash",
+            "input": {
+              "command": "echo hi"
+            }
+          }
+        },
+        {
+          "tool_call": {
+            "id": "toolu_E8fLwWV2AOVpi3EWt7dYrpHJ",
+            "name": "Write",
+            "input": {
+              "_raw_": "{not json"
+            }
+          }
+        }
+      ]
+    },
+    "tool_calls": [
+      {
+        "id": "toolu_2ZhGSn0xNJMbO6omK91HQrIg",
+        "name": "Bash",
+        "input": {
+          "command": "echo hi"
+        }
+      },
+      {
+        "id": "toolu_E8fLwWV2AOVpi3EWt7dYrpHJ",
+        "name": "Write",
+        "input": {
+          "_raw_": "{not json"
+        }
+      }
+    ],
+    "usage": {
+      "input_tokens": 1234,
+      "output_tokens": 45,
+      "cache_read_input_tokens": 1000,
+      "cache_creation_input_tokens": 200
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "model": "gpt-5",
+  "instructions": "be terse",
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [
+        {
+          "type": "input_text",
+          "text": "\u003corigin type=\"user\"\u003e\nfix it\n\u003c/origin\u003e"
+        }
+      ]
+    }
+  ],
+  "stream": true,
+  "store": false,
+  "include": [
+    "reasoning.encrypted_content"
+  ],
+  "prompt_cache_key": "sess-1"
+}
