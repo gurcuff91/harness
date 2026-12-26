@@ -1,0 +1,251 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gurcuff91/harness/configstore"
+	"github.com/gurcuff91/harness/internal/config"
+	"github.com/gurcuff91/harness/types"
+)
+
+// metaOAuthFake answers like api.meta.ai did live for a Muse Code
+// subscription: /muse-code/key mints (with the access token) the api key and
+// the usage; /muse-code/models and /v1/responses take the api key.
+type metaOAuthFake struct {
+	*httptest.Server
+	mu       sync.Mutex
+	mints    int
+	keyValid bool // a 401 on /v1/responses while false
+	revoked  bool // the access token is refused by the mint
+	mintHdrs []http.Header
+	respHdrs []http.Header
+	respBody []string
+	mintKey  string
+}
+
+func newMetaOAuthFake(t *testing.T) *metaOAuthFake {
+	t.Helper()
+	catalog, err := os.ReadFile(filepath.Join("testdata", "meta_oauth_models.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := os.ReadFile(filepath.Join("testdata", "responses", "stream_meta_tool_call.sse"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &metaOAuthFake{keyValid: true, mintKey: "LLM_minted_1"}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		auth := r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/muse-code/key":
+			f.mintHdrs = append(f.mintHdrs, r.Header.Clone())
+			if auth != "Bearer ACCESS" || f.revoked {
+				w.WriteHeader(401)
+				io.WriteString(w, `{"title":"Authentication Error","detail":"Authentication Error","status":401}`)
+				return
+			}
+			f.mints++
+			io.WriteString(w, `{"api_key":"`+f.mintKey+`","base_url":"`+f.URL+`/v1","has_payment_method":true,"require_payment":false,"is_subs_active":true,"subs_tier_name":"Muse Code Everyday Usage","subs_usage":{"window":{"used_percent":7,"window_duration_mins":300,"resets_at":1798317689},"weekly":{"used_percent":2,"resets_at":1798416000},"tier":"1"}}`)
+		case "/muse-code/models":
+			if auth != "Bearer "+f.mintKey {
+				w.WriteHeader(401)
+				return
+			}
+			w.Write(catalog)
+		case "/v1/responses":
+			f.respHdrs = append(f.respHdrs, r.Header.Clone())
+			b, _ := io.ReadAll(r.Body)
+			f.respBody = append(f.respBody, string(b))
+			if auth != "Bearer "+f.mintKey || !f.keyValid {
+				w.WriteHeader(401)
+				io.WriteString(w, `{"error":{"code":"invalid_api_key","message":"Unauthorized","type":"authentication_error"}}`)
+				f.keyValid = true // the next mint gives a working key
+				return
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.Write(stream)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func metaOAuthFor(t *testing.T, f *metaOAuthFake) *MetaOAuth {
+	t.Helper()
+	t.Cleanup(config.SwapStoresForTest(configstore.NewInMemoryStore(), configstore.NewInMemoryStore()))
+	m := NewMetaOAuth()
+	m.apiBase = f.URL
+	return m
+}
+
+// Connecting validates the token by minting; the access token is stored, the
+// minted key is NOT (memory only).
+func TestMetaOAuthConnect(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if err := m.Connect(types.OAuthCredentials("BAD", "", 0, "")); err == nil {
+		t.Fatal("a refused token connected")
+	}
+	if m.IsActive() {
+		t.Fatal("a refused token left it active")
+	}
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	c, found, _ := config.GetCredentialsManager().OAuth("meta-oauth")
+	if !found || c.AccessToken != "ACCESS" {
+		t.Fatalf("stored = %+v found=%v", c, found)
+	}
+	raw, _ := json.Marshal(c)
+	if strings.Contains(string(raw), "LLM_minted") {
+		t.Errorf("the minted key was stored: %s", raw)
+	}
+	// Muse's identity on the mint: its UA and x-api-version
+	h := f.mintHdrs[len(f.mintHdrs)-1]
+	if h.Get("X-Api-Version") != "1.0.0" || !strings.HasPrefix(h.Get("User-Agent"), "muse-build/") {
+		t.Errorf("mint headers = %v", h)
+	}
+}
+
+// Only the -contributor chat models are offered (the subscription's), with
+// the catalog's limits and levels, as subscription models (no per-token price).
+func TestMetaOAuthModelsAreTheContributorOnes(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, x := range m.Models() {
+		ids = append(ids, x.ID)
+		if !x.IsSubscription || x.InputPrice != 0 || x.ContextWindow != 1007997 || x.MaxTokens != 128000 || !x.Vision || !x.Thinking {
+			t.Errorf("%s: %+v", x.ID, x)
+		}
+		if x.Sources[types.FieldContextWindow] != types.SourceProvider {
+			t.Errorf("%s: sources = %v", x.ID, x.Sources)
+		}
+	}
+	sort.Strings(ids)
+	if got := strings.Join(ids, ","); got != "muse-spark-1.2-contributor,muse-spark-1.3-contributor,muse-wonder-1.0-contributor" {
+		t.Errorf("models = %s", got)
+	}
+	if !m.ModelMeta("muse-spark-1.3-contributor").EffortLevels["max"] || m.ModelMeta("muse-spark-1.2-contributor").EffortLevels["max"] {
+		t.Error("max must follow the catalog's variants")
+	}
+}
+
+// The chat goes to /v1/responses with the MINTED key and nothing of Muse; a
+// 401 there re-mints once and retries.
+func TestMetaOAuthChatAndRemint(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	req := &types.Request{Model: "muse-spark-1.3-contributor", ThinkingLevel: "max", SafetyIdentifier: "u-1", Messages: []types.Message{types.NewUserTextMessage("hi")}}
+	resp, err := m.CompleteStream(context.Background(), req, nil)
+	if err != nil || len(resp.ToolCalls) != 1 {
+		t.Fatalf("resp = %+v, %v", resp, err)
+	}
+	h := f.respHdrs[0]
+	if h.Get("Authorization") != "Bearer LLM_minted_1" || h.Get("X-Api-Version") != "" || strings.Contains(h.Get("User-Agent"), "muse") {
+		t.Errorf("chat headers = %v", h)
+	}
+	var b map[string]any
+	json.Unmarshal([]byte(f.respBody[0]), &b)
+	if r, _ := b["reasoning"].(map[string]any); r["effort"] != "max" || r["summary"] != "auto" || b["safety_identifier"] != "u-1" {
+		t.Errorf("body = %s", f.respBody[0])
+	}
+	// the key goes stale: one 401, a re-mint, the turn succeeds
+	f.mu.Lock()
+	f.keyValid, f.mintKey = false, "LLM_minted_2"
+	mintsBefore := f.mints
+	f.mu.Unlock()
+	if _, err := m.CompleteStream(context.Background(), req, nil); err != nil {
+		t.Fatalf("after a stale key: %v", err)
+	}
+	if f.mints != mintsBefore+1 {
+		t.Errorf("mints = %d, want one re-mint", f.mints-mintsBefore)
+	}
+}
+
+// A revoked login: the mint refuses the token → an error that says to
+// connect again.
+func TestMetaOAuthRevokedLoginSaysReconnect(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.revoked, f.keyValid = true, false
+	f.mu.Unlock()
+	_, err := m.CompleteStream(context.Background(), &types.Request{Model: "muse-spark-1.3-contributor", Messages: []types.Message{types.NewUserTextMessage("hi")}}, nil)
+	if err == nil || !strings.Contains(err.Error(), "harness connect meta-oauth") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// The quota is the mint's subs_usage: the 5-hour window and the weekly one,
+// with the plan.
+func TestMetaOAuthQuota(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if _, err := m.Quota(context.Background()); !errors.Is(err, ErrNoUpstream) {
+		t.Errorf("not connected: %v", err)
+	}
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	q, err := m.Quota(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Provider != "meta-oauth" || q.Plan != "Muse Code Everyday Usage" || len(q.Windows) != 2 {
+		t.Fatalf("quota = %+v", q)
+	}
+	s, w := q.Windows[0], q.Windows[1]
+	if s.Name != "session" || s.UsedPercent != 7 || !s.ResetsAt.Equal(time.Unix(1798317689, 0).UTC()) {
+		t.Errorf("session = %+v", s)
+	}
+	if w.Name != "weekly" || w.UsedPercent != 2 || !w.ResetsAt.Equal(time.Unix(1798416000, 0).UTC()) {
+		t.Errorf("weekly = %+v", w)
+	}
+}
+
+// It shares the subscription through its proxy: the minted key, the
+// Responses allowlist.
+func TestMetaOAuthUpstream(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if _, err := m.Upstream(); err == nil {
+		t.Fatal("not connected must be ErrNoUpstream")
+	}
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	up, err := m.Upstream()
+	if err != nil || up.BaseURL != f.URL+"/v1" || up.Headers["Authorization"] != "Bearer LLM_minted_1" || !up.Allowed("POST", "/responses") {
+		t.Fatalf("upstream = %+v, %v", up, err)
+	}
+	if m.Dialect() != DialectOpenAIResponses || m.CredentialType() != types.CredTypeOAuth {
+		t.Errorf("dialect/cred = %s/%s", m.Dialect(), m.CredentialType())
+	}
+}

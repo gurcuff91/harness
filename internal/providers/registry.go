@@ -163,6 +163,7 @@ func initRegistry() {
 		NewOpenCodeGo(),
 		NewSynthetic(),
 		NewMeta(),
+		NewMetaOAuth(),
 		NewMiniMax(),
 		NewOllamaCloud(),
 		NewOllama(),

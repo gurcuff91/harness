@@ -94,8 +94,9 @@ func (m *CredentialsManager) UpdateCredential(
 }
 
 // validateCredential enforces the required fields per credential type: an
-// api_key credential needs an APIKey; an oauth credential needs access, refresh
-// and expiry (subscription type is optional).
+// api_key credential needs an APIKey; an oauth credential needs an access token,
+// and a refresh token and an expiry together or neither (subscription type is
+// optional).
 func validateCredential(c ProviderCredential) error {
 	switch c.Type {
 	case "api_key":
@@ -106,10 +107,13 @@ func validateCredential(c ProviderCredential) error {
 		if c.AccessToken == "" {
 			return fmt.Errorf("%w: oauth credential requires access_token", ErrInvalidCredential)
 		}
-		if c.RefreshToken == "" {
+		// A refreshable login carries BOTH a refresh token and an expiry; a
+		// login that gives neither (Meta's device code: an access token used
+		// until it is refused) is valid too. Half of the pair is not.
+		if c.RefreshToken == "" && c.ExpiresAt != 0 {
 			return fmt.Errorf("%w: oauth credential requires refresh_token", ErrInvalidCredential)
 		}
-		if c.ExpiresAt == 0 {
+		if c.RefreshToken != "" && c.ExpiresAt == 0 {
 			return fmt.Errorf("%w: oauth credential requires expires_at", ErrInvalidCredential)
 		}
 	default:

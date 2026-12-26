@@ -349,7 +349,7 @@ func TestCustomProviderValidation(t *testing.T) {
 // (internal/providers/*.go's Name() values).
 func TestCustomProviderReservedNames(t *testing.T) {
 	m, _ := newTestSettings(t, "")
-	reserved := []string{"anthropic", "claude-oauth", "codex-oauth", "minimax", "ollama-cloud", "ollama", "openai", "opencode-go", "synthetic", "meta"}
+	reserved := []string{"anthropic", "claude-oauth", "codex-oauth", "minimax", "ollama-cloud", "ollama", "openai", "opencode-go", "synthetic", "meta", "meta-oauth"}
 	for _, name := range reserved {
 		err := m.SetCustomProvider(name, CustomProvider{Type: "openai", URL: "https://x"})
 		if err == nil {

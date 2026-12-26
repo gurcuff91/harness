@@ -178,3 +178,24 @@ func TestCredentialTypedGetters(t *testing.T) {
 		t.Errorf("OAuth should not return an api_key credential")
 	}
 }
+
+// An oauth credential is either refreshable (refresh token AND expiry) or a
+// login with neither — Meta's device-code login gives only an access token,
+// with no refresh and no expiry (measured). Half of a refreshable one is
+// still refused.
+func TestOAuthCredentialRefreshableOrNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		cred ProviderCredential
+		ok   bool
+	}{
+		"refreshable":            {ProviderCredential{Type: "oauth", AccessToken: "a", RefreshToken: "r", ExpiresAt: 1}, true},
+		"no refresh, no expiry":  {ProviderCredential{Type: "oauth", AccessToken: "a"}, true},
+		"refresh without expiry": {ProviderCredential{Type: "oauth", AccessToken: "a", RefreshToken: "r"}, false},
+		"expiry without refresh": {ProviderCredential{Type: "oauth", AccessToken: "a", ExpiresAt: 1}, false},
+		"no access token":        {ProviderCredential{Type: "oauth", RefreshToken: "r", ExpiresAt: 1}, false},
+	} {
+		if err := validateCredential(c.cred); (err == nil) != c.ok {
+			t.Errorf("%s: err = %v, want ok=%v", name, err, c.ok)
+		}
+	}
+}

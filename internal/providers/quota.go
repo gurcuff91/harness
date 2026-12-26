@@ -36,6 +36,7 @@ var (
 	_ QuotaReporter = (*Synthetic)(nil)
 	_ QuotaReporter = (*OpenCodeGo)(nil)
 	_ QuotaReporter = (*OllamaCloud)(nil)
+	_ QuotaReporter = (*MetaOAuth)(nil)
 )
 
 // ErrNoQuota means the provider is connected but its account has nothing to

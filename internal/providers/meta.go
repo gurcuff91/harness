@@ -294,13 +294,19 @@ func metaModelMeta(id string) types.ModelMeta {
 // summary asked for so a frontend can show what the model is doing (Spark
 // sends one; Ember did not in any measurement).
 func metaReasoning(level, model string) *llm.ResponsesReasoning {
+	return metaReasoningFor(level, func() bool { return metaModelMeta(model).EffortLevels["max"] })
+}
+
+// metaReasoningFor is the mapping both meta and meta-oauth use: hasMax says
+// whether the model takes "max" (each provider knows its models its own way).
+func metaReasoningFor(level string, hasMax func() bool) *llm.ResponsesReasoning {
 	effort := "minimal"
 	switch level {
 	case "low", "medium", "high", "xhigh":
 		effort = level
 	case "max":
 		effort = "xhigh"
-		if metaModelMeta(model).EffortLevels["max"] {
+		if hasMax() {
 			effort = "max"
 		}
 	}
