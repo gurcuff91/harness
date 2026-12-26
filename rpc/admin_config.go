@@ -14,6 +14,7 @@ func adminSettingsOps() []Op {
 	return []Op{
 		Define("admin/settings/get", "Returns the global defaults (active model and thinking level).", opAdmSettingsGet),
 		Define("admin/settings/set_active_model", "Stores the default \"provider/model\" and returns the settings. Does not touch open sessions.", opAdmSettingsSetModel),
+		Define("admin/settings/set_safety_identifier", "Stores the end-user id sent to providers whose API has a safety_identifier field (\"\" clears it; at most 64 printable ASCII characters, no spaces) and returns the settings. HARNESS_SAFETY_IDENTIFIER and an agent's own value win over it.", opAdmSettingsSetSafety),
 		Define("admin/settings/set_thinking_level", "Stores the default thinking level (off|low|medium|high|xhigh|max) and returns the settings. Does not touch open sessions.", opAdmSettingsSetThinking),
 	}
 }
@@ -43,6 +44,19 @@ type AdminSettingsSetThinkingLevelParams struct {
 
 func opAdmSettingsSetThinking(_ context.Context, s *Server, p AdminSettingsSetThinkingLevelParams) (admin.SettingsValues, error) {
 	if err := s.Admin().Settings.SetThinkingLevel(p.Level); err != nil {
+		return admin.SettingsValues{}, err
+	}
+	return s.Admin().Settings.Get(), nil
+}
+
+// AdminSettingsSetSafetyIdentifierParams are the params of
+// admin/settings/set_safety_identifier.
+type AdminSettingsSetSafetyIdentifierParams struct {
+	SafetyIdentifier string `json:"safety_identifier"`
+}
+
+func opAdmSettingsSetSafety(_ context.Context, s *Server, p AdminSettingsSetSafetyIdentifierParams) (admin.SettingsValues, error) {
+	if err := s.Admin().Settings.SetSafetyIdentifier(p.SafetyIdentifier); err != nil {
 		return admin.SettingsValues{}, err
 	}
 	return s.Admin().Settings.Get(), nil

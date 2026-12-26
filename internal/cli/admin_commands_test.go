@@ -154,3 +154,43 @@ func TestMemoAndSchedulesWithoutAServer(t *testing.T) {
 		t.Fatalf("schedules json: %q %v", out, err)
 	}
 }
+
+// harness settings set safety_identifier <v> stores it (validated), "" clears
+// it, and harness settings shows it only when one is stored.
+func TestSafetyIdentifierSettingCommand(t *testing.T) {
+	isolate(t)
+	ad := admin.New()
+	defer ad.Close()
+	ctx := context.Background()
+	if out, err := capture(t, func() error { return RunSettingsSet(ctx, ad, "safety_identifier", "u-42", "text") }); err != nil || out != "safety_identifier = u-42\n" {
+		t.Fatalf("set: %q %v", out, err)
+	}
+	if out, _ := capture(t, func() error { return RunSettings(ctx, ad, "text") }); !strings.Contains(out, "safety_identifier u-42\n") {
+		t.Fatalf("show: %q", out)
+	}
+	if _, err := capture(t, func() error { return RunSettingsSet(ctx, ad, "safety_identifier", "has space", "text") }); err == nil {
+		t.Fatal("an invalid value was accepted")
+	}
+	if out, err := capture(t, func() error { return RunSettingsSet(ctx, ad, "safety_identifier", "", "text") }); err != nil || out != "safety_identifier cleared\n" {
+		t.Fatalf("clear: %q %v", out, err)
+	}
+	if out, _ := capture(t, func() error { return RunSettings(ctx, ad, "text") }); strings.Contains(out, "safety_identifier") {
+		t.Fatalf("an empty value is shown: %q", out)
+	}
+}
+
+// `harness settings set safety_identifier ""` parses: an empty positional is
+// the way to clear it from the shell.
+func TestSettingsSetParsesAnEmptyValue(t *testing.T) {
+	p, err := newParser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err := p.Parse([]string{"settings", "set", "safety_identifier", ""})
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if !strings.HasPrefix(ctx.Command(), "settings set") {
+		t.Fatalf("command = %q", ctx.Command())
+	}
+}

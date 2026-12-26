@@ -721,7 +721,8 @@ const openAPISpecTemplate = `{
         "type": "object",
         "properties": {
           "active_model":   { "type": "string", "example": "anthropic/claude-opus-4-8" },
-          "thinking_level": { "type": "string", "enum": ["off","low","medium","high","xhigh","max"] }
+          "thinking_level": { "type": "string", "enum": ["off","low","medium","high","xhigh","max"] },
+          "safety_identifier": { "type": "string", "maxLength": 64, "example": "a1b2c3d4", "description": "The stored end-user id sent (as safety_identifier) to providers whose API has the field: meta, openai, and custom openai-responses providers; some providers (Meta) can require it per account. At most 64 printable ASCII characters, no spaces (else 422); PATCH with \"\" clears it. Omitted when none is stored. HARNESS_SAFETY_IDENTIFIER, and an agent's own value (SDK), win over it at request time. Harness never generates one." }
         }
       },
       "Provider": {

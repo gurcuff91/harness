@@ -946,6 +946,10 @@ func TestProxyCodexModelsSpeakTheStandardShape(t *testing.T) {
 			t.Errorf("retrieve %s = %d %s, want 404", id, resp.StatusCode, got)
 		}
 	}
+	// only GET is answered locally: anything else is the allowlist's business
+	if resp, _ := do(t, "POST", base+"/models", "{}", nil); resp.StatusCode != 403 {
+		t.Errorf("POST /models = %d, want 403 (not allowed)", resp.StatusCode)
+	}
 }
 
 // The motivating case end to end: instance A serves codex-oauth; instance B

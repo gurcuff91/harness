@@ -283,8 +283,10 @@ func (a *Agent) newSubagent(systemPrompt string, maxIterations int, readonly boo
 		ResourceLoader:  a.resourceLoader, // stateless: shared, never copied
 		DisallowedTools: denied,
 		EnableWebSearch: a.opts.EnableWebSearch,
-		Tools:           a.MCPTools(),
-		sharedMemory:    a.memStore, // not closed by the sub-agent
+		// the same end user: a provider that requires the id needs it here too
+		SafetyIdentifier: a.opts.SafetyIdentifier,
+		Tools:            a.MCPTools(),
+		sharedMemory:     a.memStore, // not closed by the sub-agent
 	}), nil
 }
 

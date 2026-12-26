@@ -229,7 +229,7 @@ type settingsCmd struct {
 type settingsShowCmd struct{}
 
 type settingsSetCmd struct {
-	Key   string `arg:"" enum:"model,thinking" help:"Setting to change: model or thinking"`
+	Key   string `arg:"" enum:"model,thinking,safety_identifier" help:"Setting to change: model, thinking, or safety_identifier (the end user's id some providers require; \"\" clears it)"`
 	Value string `arg:"" help:"New value"`
 }
 

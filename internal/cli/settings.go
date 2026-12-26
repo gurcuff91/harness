@@ -32,14 +32,33 @@ func RunSettings(ctx context.Context, ad *admin.Admin, output string) error {
 		}
 		fmt.Printf("%-16s %s\n", "model", model)
 		fmt.Printf("%-16s %s\n", "thinking", thinking)
+		if s.SafetyIdentifier != "" {
+			fmt.Printf("%-16s %s\n", "safety_identifier", s.SafetyIdentifier)
+		}
 	}
 	return nil
 }
 
 // RunSettingsSet updates a core setting. Accepted keys (short form): "model",
-// "thinking". Maps to a PATCH on /api/settings. Validation (e.g. thinking
-// levels) lives in the API/SettingsManager; we surface its error verbatim.
+// "thinking", "safety_identifier". Validation (e.g. thinking levels) lives in
+// admin/SettingsManager; we surface its error verbatim.
 func RunSettingsSet(ctx context.Context, ad *admin.Admin, key, value, output string) error {
+	if key == "safety_identifier" {
+		// The one setting a value of "" is meaningful for: it clears it.
+		if err := ad.Settings.SetSafetyIdentifier(value); err != nil {
+			return fmt.Errorf("set %s: %w", key, err)
+		}
+		switch {
+		case output == "json":
+			b, _ := json.Marshal(map[string]string{key: value})
+			fmt.Println(string(b))
+		case value == "":
+			fmt.Printf("%s cleared\n", key)
+		default:
+			fmt.Printf("%s = %s\n", key, value)
+		}
+		return nil
+	}
 	var field string
 	switch key {
 	case "model":
@@ -47,7 +66,7 @@ func RunSettingsSet(ctx context.Context, ad *admin.Admin, key, value, output str
 	case "thinking":
 		field = "thinking_level"
 	default:
-		return fmt.Errorf("unknown setting %q (want: model | thinking)", key)
+		return fmt.Errorf("unknown setting %q (want: model | thinking | safety_identifier)", key)
 	}
 	if value == "" {
 		return fmt.Errorf("a value is required: harness settings set %s <value>", key)

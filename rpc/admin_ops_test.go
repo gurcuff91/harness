@@ -505,6 +505,16 @@ func TestAdminSettings(t *testing.T) {
 		t.Fatalf("get = %+v, want %+v", again, v)
 	}
 	c.fail("admin/settings/set_thinking_level", AdminSettingsSetThinkingLevelParams{Level: "bogus"}, CodeInvalid, "unprocessable")
+	c.must("admin/settings/set_safety_identifier", AdminSettingsSetSafetyIdentifierParams{SafetyIdentifier: "u-42"}, &v)
+	if v.SafetyIdentifier != "u-42" {
+		t.Fatalf("after set safety = %+v", v)
+	}
+	c.fail("admin/settings/set_safety_identifier", AdminSettingsSetSafetyIdentifierParams{SafetyIdentifier: "has space"}, CodeInvalid, "unprocessable")
+	var cleared admin.SettingsValues // a FRESH value: the field is omitted when empty
+	c.must("admin/settings/set_safety_identifier", AdminSettingsSetSafetyIdentifierParams{}, &cleared)
+	if cleared.SafetyIdentifier != "" || cleared.ThinkingLevel != "high" {
+		t.Fatalf("after clear = %+v", cleared)
+	}
 }
 
 func TestAdminMCP(t *testing.T) {

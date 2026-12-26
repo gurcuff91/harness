@@ -155,7 +155,7 @@ func customResponsesReasoning(level, _ string) *llm.ResponsesReasoning {
 func (o *CustomResponses) CompleteStream(ctx context.Context, req *types.Request, cb types.StreamCallback) (*types.Response, error) {
 	url := strings.TrimRight(o.baseURL, "/") + "/responses"
 	return llm.DoResponsesStream(ctx, o.client, url, o.headers,
-		&llm.ResponsesRequest{Request: req, ProviderName: o.name, Reasoning: customResponsesReasoning}, cb)
+		&llm.ResponsesRequest{Request: req, ProviderName: o.name, Reasoning: customResponsesReasoning, SendSafetyIdentifier: true}, cb)
 }
 
 // responsesAllow is the allowlist of a Responses-dialect endpoint.

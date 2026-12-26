@@ -321,3 +321,64 @@ func sortedStrings(s []string) []string {
 }
 
 func asProviderErr(err error, target **types.ProviderAPIError) bool { return errors.As(err, target) }
+
+// The safety identifier reaches the body of exactly the providers whose API
+// has the field — meta, custom openai-responses and openai — and no other
+// (codex-oauth's backend, Chat-Completions gateways that do not know it).
+func TestSafetyIdentifierReachesOnlyItsProviders(t *testing.T) {
+	req := func() *types.Request {
+		return &types.Request{Model: "m", SafetyIdentifier: "u-42", Messages: []types.Message{types.NewUserTextMessage("hi")}}
+	}
+	// meta
+	f := newMetaFake(t)
+	m := metaFor(t, f)
+	t.Setenv(metaAPIKeyEnv, metaGoodKey)
+	if _, err := m.CompleteStream(context.Background(), req(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.bodies[0], `"safety_identifier":"u-42"`) {
+		t.Errorf("meta body = %s", f.bodies[0])
+	}
+	// custom openai-responses
+	rf := newRespFake(t)
+	if _, err := newCustomResponsesFor(rf).CompleteStream(context.Background(), req(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if b := rf.bodies[len(rf.bodies)-1]; !strings.Contains(b, `"safety_identifier":"u-42"`) {
+		t.Errorf("custom responses body = %s", b)
+	}
+	// codex-oauth: the shared dialect with Codex's options never sends it
+	cb, err := llm.ResponsesBody(codexResponsesRequest(req(), "s"))
+	if err != nil || strings.Contains(string(cb), "safety_identifier") {
+		t.Errorf("codex body = %s, %v", cb, err)
+	}
+	// none set: the field is absent everywhere
+	plain := req()
+	plain.SafetyIdentifier = ""
+	if _, err := m.CompleteStream(context.Background(), plain, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.bodies[1], "safety_identifier") {
+		t.Errorf("meta sent an empty safety_identifier: %s", f.bodies[1])
+	}
+}
+
+// The built-in openai provider (whose Chat Completions API has the field)
+// sends it.
+func TestOpenAISendsTheSafetyIdentifier(t *testing.T) {
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	o := &OpenAI{apiKey: "k", baseURL: srv.URL, client: srv.Client(), cache: map[string]types.ModelMeta{}}
+	if _, err := o.CompleteStream(context.Background(), &types.Request{Model: "gpt-x", SafetyIdentifier: "u-42", Messages: []types.Message{types.NewUserTextMessage("hi")}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, `"safety_identifier":"u-42"`) {
+		t.Errorf("body = %s", body)
+	}
+}

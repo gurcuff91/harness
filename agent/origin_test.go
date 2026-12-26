@@ -137,13 +137,15 @@ func TestOriginEnvelopeKeepsImages(t *testing.T) {
 // originRecorder remembers the messages of every request it receives.
 type originRecorder struct {
 	fakeThinkingProbeProvider
-	mu   sync.Mutex
-	reqs [][]types.Message
+	mu     sync.Mutex
+	reqs   [][]types.Message
+	safety []string
 }
 
 func (p *originRecorder) CompleteStream(_ context.Context, req *types.Request, cb types.StreamCallback) (*types.Response, error) {
 	p.mu.Lock()
 	p.reqs = append(p.reqs, append([]types.Message(nil), req.Messages...))
+	p.safety = append(p.safety, req.SafetyIdentifier)
 	p.mu.Unlock()
 	cb(types.StreamEvent{Type: types.StreamTextDelta, Delta: "ok"})
 	cb(types.StreamEvent{Type: types.StreamDone})

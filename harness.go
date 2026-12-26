@@ -259,6 +259,16 @@ func AgentWithWebSearch() AgentOption {
 	return func(o *agent.AgentOptions) { o.EnableWebSearch = true }
 }
 
+// AgentWithSafetyIdentifier sets the end user's opaque id sent to providers
+// whose API has a safety_identifier field (meta, openai, custom
+// openai-responses); a provider can require it per account. It wins over
+// HARNESS_SAFETY_IDENTIFIER and the stored setting. At most 64 printable ASCII
+// characters, no spaces (an invalid value is ignored). See
+// [agent.AgentOptions.SafetyIdentifier].
+func AgentWithSafetyIdentifier(id string) AgentOption {
+	return func(o *agent.AgentOptions) { o.SafetyIdentifier = id }
+}
+
 // AgentWithTerminal names the terminal the agent's sessions run in, reported
 // by the SessionInfo tool (e.g. "Ghostty"). Leave it unset for an agent with
 // no terminal of its own (a server, a bot).

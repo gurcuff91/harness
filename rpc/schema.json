@@ -641,6 +641,17 @@
       ],
       "type": "object"
     },
+    "AdminSettingsSetSafetyIdentifierParams": {
+      "properties": {
+        "safety_identifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "safety_identifier"
+      ],
+      "type": "object"
+    },
     "AdminSettingsSetThinkingLevelParams": {
       "properties": {
         "level": {
@@ -2224,6 +2235,9 @@
         "active_model": {
           "type": "string"
         },
+        "safety_identifier": {
+          "type": "string"
+        },
         "thinking_level": {
           "type": "string"
         }
@@ -3699,6 +3713,16 @@
       "doc": "Stores the default \"provider/model\" and returns the settings. Does not touch open sessions.",
       "params": {
         "$ref": "#/$defs/AdminSettingsSetActiveModelParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SettingsValues"
+      }
+    },
+    {
+      "method": "admin/settings/set_safety_identifier",
+      "doc": "Stores the end-user id sent to providers whose API has a safety_identifier field (\"\" clears it; at most 64 printable ASCII characters, no spaces) and returns the settings. HARNESS_SAFETY_IDENTIFIER and an agent's own value win over it.",
+      "params": {
+        "$ref": "#/$defs/AdminSettingsSetSafetyIdentifierParams"
       },
       "result": {
         "$ref": "#/$defs/SettingsValues"

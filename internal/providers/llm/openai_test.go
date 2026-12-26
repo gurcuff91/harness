@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -341,5 +342,33 @@ func TestParseOpenAIStreamRejectsCleanEOFAfterNonTerminalChunk(t *testing.T) {
 	_, err := parseOpenAIStream(context.Background(), strings.NewReader(raw), true, nil)
 	if err == nil {
 		t.Fatal("expected clean EOF without terminal chunk to remain an error")
+	}
+}
+
+// Chat Completions sends safety_identifier only when the provider opts in
+// (the built-in openai); a gateway that does not know the field never gets it.
+func TestChatCompletionsSafetyIdentifierIsOptIn(t *testing.T) {
+	req := &types.Request{Model: "m", SafetyIdentifier: "u-42", Messages: []types.Message{types.NewUserTextMessage("hi")}}
+	on, _ := buildOpenAIBody(&OpenAIRequest{Request: req, SendSafetyIdentifier: true})
+	off, _ := buildOpenAIBody(&OpenAIRequest{Request: req})
+	bOn, _ := json.Marshal(on)
+	bOff, _ := json.Marshal(off)
+	if !strings.Contains(string(bOn), `"safety_identifier":"u-42"`) || strings.Contains(string(bOff), "safety_identifier") {
+		t.Errorf("on = %s\noff = %s", bOn, bOff)
+	}
+	req.SafetyIdentifier = ""
+	empty, _ := buildOpenAIBody(&OpenAIRequest{Request: req, SendSafetyIdentifier: true})
+	if b, _ := json.Marshal(empty); strings.Contains(string(b), "safety_identifier") {
+		t.Errorf("an empty value was sent: %s", b)
+	}
+}
+
+// The Responses dialect likewise sends it only when the provider opts in.
+func TestResponsesSafetyIdentifierIsOptIn(t *testing.T) {
+	req := &types.Request{Model: "m", SafetyIdentifier: "u-42"}
+	on, _ := ResponsesBody(&ResponsesRequest{Request: req, SendSafetyIdentifier: true})
+	off, _ := ResponsesBody(&ResponsesRequest{Request: req})
+	if !strings.Contains(string(on), `"safety_identifier":"u-42"`) || strings.Contains(string(off), "safety_identifier") {
+		t.Errorf("on = %s\noff = %s", on, off)
 	}
 }

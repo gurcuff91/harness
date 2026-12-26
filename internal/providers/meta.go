@@ -315,5 +315,5 @@ func (m *Meta) CompleteStream(ctx context.Context, req *types.Request, cb types.
 	}
 	return llm.DoResponsesStream(ctx, m.client, m.baseURL+"/responses",
 		map[string]string{"Authorization": "Bearer " + creds.APIKey},
-		&llm.ResponsesRequest{Request: req, ProviderName: "meta", Reasoning: metaReasoning, PromptCacheKey: metaCacheKey}, cb)
+		&llm.ResponsesRequest{Request: req, ProviderName: "meta", Reasoning: metaReasoning, PromptCacheKey: metaCacheKey, SendSafetyIdentifier: true}, cb)
 }

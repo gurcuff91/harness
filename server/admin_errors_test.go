@@ -63,18 +63,19 @@ func TestAdminErrorsThroughRealHandlers(t *testing.T) {
 		method, path, body string
 		want               int
 	}{
-		"ErrNotFound (mcp delete)":        {"DELETE", "/api/settings/mcp/ghost", "", 404},
-		"ErrNotFound (custom provider)":   {"DELETE", "/api/settings/provider/ghost", "", 404},
-		"ErrNotFound (disconnect)":        {"POST", "/api/providers/ghost/disconnect", "", 404},
-		"ErrNotFound (quota)":             {"GET", "/api/providers/ghost/quota", "", 404},
-		"ErrNotFound (model)":             {"GET", "/api/models?provider=ghost", "", 404},
-		"ErrUnprocessable (bad thinking)": {"PATCH", "/api/settings", `{"thinking_level":"bogus"}`, 422},
-		"ErrUnprocessable (invalid mcp)":  {"PUT", "/api/settings/mcp/x", `{}`, 422},
-		"ErrUnprocessable (custom prov.)": {"PUT", "/api/settings/provider/x", `{"type":"nope","url":"http://x"}`, 422},
-		"ErrNotConfigured (memory)":       {"GET", "/api/memories/a?cwd=/x", "", 503},
-		"ErrNotConnected (models)":        {"GET", "/api/models?provider=anthropic", "", 409},
-		"ErrNotFound (oauth, no flow)":    {"POST", "/api/oauth/ghost", "", 404},
-		"ErrInvalid (oauth, no verifier)": {"POST", "/api/oauth/claude-oauth", `{"exchange_code":"c"}`, 400},
+		"ErrNotFound (mcp delete)":         {"DELETE", "/api/settings/mcp/ghost", "", 404},
+		"ErrNotFound (custom provider)":    {"DELETE", "/api/settings/provider/ghost", "", 404},
+		"ErrNotFound (disconnect)":         {"POST", "/api/providers/ghost/disconnect", "", 404},
+		"ErrNotFound (quota)":              {"GET", "/api/providers/ghost/quota", "", 404},
+		"ErrNotFound (model)":              {"GET", "/api/models?provider=ghost", "", 404},
+		"ErrUnprocessable (bad thinking)":  {"PATCH", "/api/settings", `{"thinking_level":"bogus"}`, 422},
+		"ErrUnprocessable (bad safety id)": {"PATCH", "/api/settings", `{"safety_identifier":"has space"}`, 422},
+		"ErrUnprocessable (invalid mcp)":   {"PUT", "/api/settings/mcp/x", `{}`, 422},
+		"ErrUnprocessable (custom prov.)":  {"PUT", "/api/settings/provider/x", `{"type":"nope","url":"http://x"}`, 422},
+		"ErrNotConfigured (memory)":        {"GET", "/api/memories/a?cwd=/x", "", 503},
+		"ErrNotConnected (models)":         {"GET", "/api/models?provider=anthropic", "", 409},
+		"ErrNotFound (oauth, no flow)":     {"POST", "/api/oauth/ghost", "", 404},
+		"ErrInvalid (oauth, no verifier)":  {"POST", "/api/oauth/claude-oauth", `{"exchange_code":"c"}`, 400},
 	} {
 		if got := do(c.method, c.path, c.body); got != c.want {
 			t.Errorf("%s: %s %s = %d, want %d", name, c.method, c.path, got, c.want)

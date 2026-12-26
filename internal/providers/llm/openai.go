@@ -38,6 +38,10 @@ type OpenAIRequest struct {
 	// ONLY control and lists its own levels per model (Synthetic), so neither the DeepSeek rule (every
 	// level but "max" becomes "high", which is DeepSeek's own API) nor the think/thinking fields apply.
 	VerbatimReasoningEffort bool
+	// SendSafetyIdentifier sends Request.SafetyIdentifier as safety_identifier
+	// (when set). Opt-in: only an API that has the field gets it (OpenAI's own);
+	// a gateway that does not know it could 400 on an unknown field.
+	SendSafetyIdentifier bool
 	// ProviderName names the provider in an API error ("synthetic API error 402"). Empty keeps "openai",
 	// the name every OpenAI-dialect provider has always shared here.
 	ProviderName string
@@ -59,6 +63,7 @@ type openAIRequest struct {
 	ReasoningEffort string            `json:"reasoning_effort,omitempty"`
 	Thinking        map[string]any    `json:"thinking,omitempty"`
 	ReasoningSplit  bool              `json:"reasoning_split,omitempty"`
+	SafetyID        string            `json:"safety_identifier,omitempty"`
 }
 
 type streamOpts struct {
@@ -249,6 +254,9 @@ func buildOpenAIBody(oaiReq *OpenAIRequest) (*openAIRequest, error) {
 				body.Thinking = map[string]any{"type": "enabled"}
 			}
 		}
+	}
+	if oaiReq.SendSafetyIdentifier {
+		body.SafetyID = req.SafetyIdentifier
 	}
 	return body, nil
 }

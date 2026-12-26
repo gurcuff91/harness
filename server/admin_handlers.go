@@ -59,8 +59,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // any live session (use the session's model/thinking command for that).
 func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ActiveModel   *string `json:"active_model"`
-		ThinkingLevel *string `json:"thinking_level"`
+		ActiveModel      *string `json:"active_model"`
+		ThinkingLevel    *string `json:"thinking_level"`
+		SafetyIdentifier *string `json:"safety_identifier"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid body: "+err.Error(), nil)
@@ -74,6 +75,12 @@ func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.ThinkingLevel != nil {
 		if err := s.admin.Settings.SetThinkingLevel(*body.ThinkingLevel); err != nil {
+			writeAdminErr(w, err)
+			return
+		}
+	}
+	if body.SafetyIdentifier != nil {
+		if err := s.admin.Settings.SetSafetyIdentifier(*body.SafetyIdentifier); err != nil {
 			writeAdminErr(w, err)
 			return
 		}

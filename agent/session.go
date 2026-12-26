@@ -1460,6 +1460,8 @@ func (s *Session) generateCompactionSummary(ctx context.Context, provider provid
 		Messages:     messages,
 		Tools:        nil, // no tools — pure text
 		MaxTokens:    4096,
+
+		SafetyIdentifier: s.agent.safetyIdentifier(),
 		// ThinkingLevel was missing entirely here since the day this
 		// feature was introduced (a plain oversight, not a deliberate
 		// "summaries don't need thinking" decision — nothing ever
@@ -2292,6 +2294,8 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 			Model:        s.modelID,
 			Messages:     withOrigins(stripImages(withoutEmptyAssistant(s.store.Messages()))),
 			Tools:        nil, // no tools — force text response
+
+			SafetyIdentifier: s.agent.safetyIdentifier(),
 		}
 		req.MaxTokens = requestMaxTokens(s.maxTokens, s.contextWindow, estimateInputTokens(s.lastInputTokens, s.countedMsgs, req))
 		return req
@@ -2417,6 +2421,8 @@ func (s *Session) buildTurnRequest() *types.Request {
 		Messages:      withOrigins(stripOldTurnImages(withoutEmptyAssistant(s.store.Messages()))),
 		Tools:         s.tools.Definitions(),
 		ThinkingLevel: s.thinkingLvl,
+		// Resolved per request (see Agent.safetyIdentifier); never stored.
+		SafetyIdentifier: s.agent.safetyIdentifier(),
 	}
 	req.MaxTokens = requestMaxTokens(s.maxTokens, s.contextWindow, estimateInputTokens(s.lastInputTokens, s.countedMsgs, req))
 	return req

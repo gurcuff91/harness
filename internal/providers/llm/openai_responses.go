@@ -28,6 +28,9 @@ type ResponsesRequest struct {
 	ProviderName string
 	// PromptCacheKey is sent as prompt_cache_key (empty = omitted).
 	PromptCacheKey string
+	// SendSafetyIdentifier sends Request.SafetyIdentifier as safety_identifier
+	// (when set). Opt-in: Codex's backend does not take it.
+	SendSafetyIdentifier bool
 	// Reasoning maps the session's thinking level (and model) to the
 	// request's reasoning object; nil, or a nil result, sends none.
 	Reasoning func(level, model string) *ResponsesReasoning
@@ -129,6 +132,7 @@ type responsesRequest struct {
 	Include           []string             `json:"include,omitempty"`
 	PromptCacheKey    string               `json:"prompt_cache_key,omitempty"`
 	Reasoning         *ResponsesReasoning  `json:"reasoning,omitempty"`
+	SafetyIdentifier  string               `json:"safety_identifier,omitempty"`
 }
 
 // ResponsesReasoning is the request's reasoning object. A provider builds it
@@ -219,6 +223,9 @@ func buildResponsesBody(r *ResponsesRequest) (*responsesRequest, error) {
 		// cache (the conversation's stable id, as Codex CLI sends it).
 		PromptCacheKey: r.PromptCacheKey,
 		Reasoning:      reasoning,
+	}
+	if r.SendSafetyIdentifier {
+		out.SafetyIdentifier = req.SafetyIdentifier
 	}
 	if req.SystemPrompt == "" {
 		out.Instructions = ""

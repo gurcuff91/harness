@@ -145,6 +145,16 @@ type AgentOptions struct {
 	// omitted rather than guessed from the launcher's environment.
 	Terminal string
 
+	// SafetyIdentifier is the end user's opaque id sent to providers whose
+	// API has a safety_identifier field (meta, openai, custom
+	// openai-responses); a provider can require it per account. It wins over
+	// HARNESS_SAFETY_IDENTIFIER and the stored setting; empty = those decide
+	// (and nothing is sent when none is set). New never fails: an invalid value
+	// (over 64 characters, or not printable ASCII without spaces —
+	// config.ValidateSafetyIdentifier) is ignored, as if unset, rather than
+	// sent to a provider that would 400 on it.
+	SafetyIdentifier string
+
 	// Channels are the external-conversation implementations (Slack, …) a
 	// session can be bound to with SessionWithChannels. Registering one opens
 	// nothing: a channel listens only for the sessions bound to it. The agent
@@ -209,6 +219,20 @@ const subagentMaxIterations = 50
 // one turn.
 const fetchSummarizeMaxIterations = 5
 
+// safetyIdentifier is the value every request of this agent carries: its own
+// (AgentOptions) when set, else HARNESS_SAFETY_IDENTIFIER, else the stored
+// setting — read at request time, so a setting changed while sessions run is
+// picked up at their next request.
+func (a *Agent) safetyIdentifier() string {
+	if a == nil {
+		return ""
+	}
+	if a.opts.SafetyIdentifier != "" {
+		return a.opts.SafetyIdentifier
+	}
+	return config.EffectiveSafetyIdentifier()
+}
+
 // New creates a new Agent. Never fails — provider is resolved per session.
 func New(opts AgentOptions) *Agent {
 	if opts.MaxIterations <= 0 {
@@ -220,6 +244,9 @@ func New(opts AgentOptions) *Agent {
 		// branch above, and minMaxIterations is 1, so every remaining
 		// positive value already satisfies the floor.
 		opts.MaxIterations = maxMaxIterations
+	}
+	if config.ValidateSafetyIdentifier(opts.SafetyIdentifier) != nil {
+		opts.SafetyIdentifier = ""
 	}
 	if opts.ThinkingLevel == "" {
 		// Fall back to the user's configured level, then to "off". Doing this in
@@ -1240,12 +1267,13 @@ func (a *Agent) buildFetchSummarizer(cwd string, sessRef **Session) tools.FetchS
 	parentA := a
 	return func(ctx context.Context, prompt, content string) (string, error) {
 		subAgent := New(AgentOptions{
-			ThinkingLevel:  parentA.thinkingLevel,
-			SystemPrompt:   fetchSummarizeSystemPrompt,
-			MaxIterations:  fetchSummarizeMaxIterations,
-			MaxTokens:      parentA.maxTokens,
-			Store:          store.NewInMemoryStore(),
-			ResourceLoader: parentA.resourceLoader, // stateless: shared, never copied
+			ThinkingLevel:    parentA.thinkingLevel,
+			SafetyIdentifier: parentA.opts.SafetyIdentifier, // the same end user
+			SystemPrompt:     fetchSummarizeSystemPrompt,
+			MaxIterations:    fetchSummarizeMaxIterations,
+			MaxTokens:        parentA.maxTokens,
+			Store:            store.NewInMemoryStore(),
+			ResourceLoader:   parentA.resourceLoader, // stateless: shared, never copied
 			// TOOLLESS on purpose: this sub-agent's only input is the content
 			// Fetch already downloaded, handed to it as prompt text — it has
 			// nothing to read, write, run, or fetch, and no memory to recall

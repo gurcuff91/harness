@@ -16,6 +16,10 @@ type Request struct {
 	Tools         []ToolDef `json:"tools,omitempty"`
 	MaxTokens     int       `json:"max_tokens"`
 	ThinkingLevel string    `json:"thinking_level,omitempty"` // disable|low|medium|high|xhigh|max
+	// SafetyIdentifier is the end user's opaque id for providers whose API has
+	// a safety_identifier field (sent only by the ones that opt in). Filled by
+	// the agent on every request; never persisted. "" = none.
+	SafetyIdentifier string `json:"safety_identifier,omitempty"`
 }
 
 // Response represents an LLM completion response.

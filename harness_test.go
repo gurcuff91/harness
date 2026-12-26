@@ -622,3 +622,11 @@ func TestAgentWithProfilesRegistersThem(t *testing.T) {
 		t.Fatalf("profiles = %v", o.Profiles)
 	}
 }
+
+func TestAgentWithSafetyIdentifierSetsItsOption(t *testing.T) {
+	var o agent.AgentOptions
+	AgentWithSafetyIdentifier("u-42")(&o)
+	if o.SafetyIdentifier != "u-42" {
+		t.Errorf("SafetyIdentifier = %q", o.SafetyIdentifier)
+	}
+}
