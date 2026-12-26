@@ -1506,6 +1506,9 @@
           "format": "date-time",
           "type": "string"
         },
+        "note": {
+          "type": "string"
+        },
         "plan": {
           "type": "string"
         },
@@ -1562,6 +1565,9 @@
         },
         "scope": {
           "type": "string"
+        },
+        "stale": {
+          "type": "boolean"
         },
         "used_percent": {
           "type": "number"

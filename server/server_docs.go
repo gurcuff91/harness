@@ -759,10 +759,12 @@ const openAPISpecTemplate = `{
                 "label":        { "type": "string", "example": "Weekly (all models)" },
                 "scope":        { "type": "string", "description": "What the window is restricted to (a model family, a bucket such as video or search); omitted when it covers everything." },
                 "used_percent": { "type": "number", "minimum": 0, "maximum": 100 },
-                "resets_at":    { "type": "string", "format": "date-time", "description": "UTC; omitted when unknown." }
+                "resets_at":    { "type": "string", "format": "date-time", "description": "UTC; omitted when unknown." },
+                "stale":        { "type": "boolean", "description": "true when this window comes from an earlier reading because the provider did not send it this time (meta-oauth's weekly window between 5-hour windows); omitted otherwise." }
               }
             }
           },
+          "note": { "type": "string", "description": "Explains a reading that lacks what the provider usually sends: meta-oauth between 5-hour windows, when Meta sends no usage at all until the subscription is used again. Omitted when there is nothing to explain." },
           "balance": {
             "type": "object",
             "description": "A dollar allowance (ollama-cloud). Omitted for providers that meter percentages only.",

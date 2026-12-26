@@ -22,6 +22,10 @@ type Quota struct {
 	// Balance is a money allowance, for providers that meter in dollars
 	// (ollama-cloud's current plans). Nil otherwise.
 	Balance *QuotaBalance `json:"balance,omitempty"`
+	// Note explains a reading that lacks what the provider usually sends
+	// (e.g. meta-oauth between usage windows: "no usage yet in the current
+	// window"). Empty when there is nothing to explain.
+	Note string `json:"note,omitempty"`
 }
 
 // QuotaWindow is one usage limit over one period.
@@ -39,6 +43,9 @@ type QuotaWindow struct {
 	UsedPercent float64 `json:"used_percent"`
 	// ResetsAt is when the window resets (UTC); zero when unknown.
 	ResetsAt time.Time `json:"resets_at,omitzero"`
+	// Stale is true when THIS window comes from an earlier reading (the
+	// provider did not send it this time) — Quota.FetchedAt is not its age.
+	Stale bool `json:"stale,omitempty"`
 }
 
 // QuotaBalance is a money allowance in US dollars.

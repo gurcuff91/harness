@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.147.4] - 2026-12-26
+
+### Fixed — `meta-oauth`'s quota between usage windows (reported by jade-kaiban)
+- **The report:** `GET /api/providers/meta-oauth/quota` answered `"windows": []` with the plan present.
+- **Measured live** on the owner's account, calling the same endpoint harness calls (`POST /muse-code/key`) directly:
+  - Meta sends no `subs_usage` at all once the 5-hour window has expired and nothing has been used in the new one. The weekly window, which had usage, is left out too. Muse Code 1.5.5 itself then shows "No usage data (server_sent_no_usage): … before your first use in a new window".
+  - After one message, the same call answered `subs_usage` again in exactly the shape measured for 0.147.0 (`window {used_percent, window_duration_mins, resets_at}`, `weekly {used_percent, resets_at}`). Nothing was renamed or moved, and it does not depend on the version or User-Agent.
+- **Now:**
+  - Such a reading carries `note` ("no usage yet in the current 5-hour window…") instead of an unexplained empty list.
+  - The weekly window of this process's last reading, if it has not reset yet, is kept and marked `stale: true` per window.
+  - The 5-hour window is not invented: Meta gives its reset time only once the subscription is used.
+  - `/info` (TUI, ACP, Telegram) shows the note and "earlier reading" on a kept window.
+  - `harness serve` logs once per process which top-level keys Meta's answer had (never a value: it holds the minted api key).
+- **API (additive):** `Quota.note` and `QuotaWindow.stale`. A client already reading `windows` gets the kept weekly window with no change, and can show `note`.
+- **Unchanged:** chat, the catalog, the minted-key cache, the no-subscription error, and `meta`.
+
 ## [0.147.3] - 2026-12-26
 
 ### Changed — provider display names say what you are using

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"fmt"
+	"github.com/gurcuff91/harness/internal/providers"
 	"net"
 	"os"
 	"strings"
@@ -30,6 +31,12 @@ func (c *serveCmd) Run() error {
 	ctx, cancel := signalContext()
 	defer cancel()
 	logger := logx.NewHarnessLogger()
+	// meta-oauth: when Meta's key answer carries no usage, say once which
+	// keys it did carry (never a value) — to tell "no use yet in this window"
+	// from a change in what Meta sends.
+	providers.MetaOAuthNoUsageHook = func(keys []string) {
+		logger.Info("meta-oauth", "quota_no_usage", "keys", strings.Join(keys, ","))
+	}
 	if secret == "" {
 		logger.Warn("server", "insecure", "addr", addr, "reason", "no secret: anyone who can reach this address can use the sessions, the connected providers and the tools",
 			"fix", "harness serve --secret $(harness gen-secret) (or HARNESS_SECRET)")

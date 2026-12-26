@@ -408,6 +408,7 @@ Response 200 fields:
 |---|---|---|---|
 | `balance` | object | no | A dollar allowance (ollama-cloud). Omitted for providers that meter percentages only. |
 | `fetched_at` | string (date-time) | yes | When this reading was taken from the provider. |
+| `note` | string | no | Explains a reading that lacks what the provider usually sends: meta-oauth between 5-hour windows, when Meta sends no usage at all until the subscription is used again. Omitted when there is nothing to explain. |
 | `plan` | string | no | Plan name the provider reports (free, plus, pro…); omitted when it says none. |
 | `provider` | string | yes |  |
 | `stale` | boolean | no | true when the provider could not be read just now and this is the last good reading. |

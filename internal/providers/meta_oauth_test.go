@@ -29,6 +29,7 @@ type metaOAuthFake struct {
 	mints    int
 	keyValid bool // a 401 on /v1/responses while false
 	revoked  bool // the access token is refused by the mint
+	noUsage  bool // the mint omits subs_usage (measured: no use yet in a new 5-hour window)
 	mintHdrs []http.Header
 	respHdrs []http.Header
 	respBody []string
@@ -60,7 +61,11 @@ func newMetaOAuthFake(t *testing.T) *metaOAuthFake {
 				return
 			}
 			f.mints++
-			io.WriteString(w, `{"api_key":"`+f.mintKey+`","base_url":"`+f.URL+`/v1","has_payment_method":true,"require_payment":false,"is_subs_active":true,"subs_tier_name":"Muse Code Everyday Usage","subs_usage":{"window":{"used_percent":7,"window_duration_mins":300,"resets_at":1798317689},"weekly":{"used_percent":2,"resets_at":1798416000},"tier":"1"}}`)
+			usage := `,"subs_usage":{"window":{"used_percent":7,"window_duration_mins":300,"resets_at":1798317689},"weekly":{"used_percent":2,"resets_at":1798416000},"tier":"1"}`
+			if f.noUsage {
+				usage = ""
+			}
+			io.WriteString(w, `{"api_key":"`+f.mintKey+`","base_url":"`+f.URL+`/v1","has_payment_method":true,"require_payment":false,"is_subs_active":true,"subs_tier_name":"Muse Code Everyday Usage"`+usage+`}`)
 		case "/muse-code/models":
 			if auth != "Bearer "+f.mintKey {
 				w.WriteHeader(401)
@@ -284,5 +289,93 @@ func TestMetaOAuthNoSubscription(t *testing.T) {
 	err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, ""))
 	if err == nil || !strings.Contains(err.Error(), "no active Muse Code subscription") || !strings.Contains(err.Error(), "accountscenter") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Measured (2026-12-26): once the 5-hour window has expired and nothing was
+// used in the new one, Meta's mint omits subs_usage ENTIRELY — the weekly
+// window included — and Muse Code itself says "No usage data
+// (server_sent_no_usage)". The quota says so (Note) instead of an
+// unexplained empty list; the weekly window of an earlier reading of this
+// process, not yet reset, is kept and marked stale; the 5-hour one is not
+// invented.
+func TestMetaOAuthQuotaWithoutUsage(t *testing.T) {
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	// no earlier reading: no window, but a note that says why
+	f.mu.Lock()
+	f.noUsage = true
+	f.mu.Unlock()
+	q, err := m.Quota(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(q.Windows) != 0 || q.Plan != "Muse Code Everyday Usage" || !strings.Contains(q.Note, "no usage") {
+		t.Fatalf("quota = %+v", q)
+	}
+
+	// an earlier reading with a weekly window that has not reset yet
+	f.mu.Lock()
+	f.noUsage = false
+	f.mu.Unlock()
+	m.now = func() time.Time { return time.Unix(1798300000, 0) }
+	if _, err := m.Quota(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	f.noUsage = true
+	f.mu.Unlock()
+	q, err = m.Quota(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(q.Windows) != 1 || q.Windows[0].Name != "weekly" || q.Windows[0].UsedPercent != 2 || !q.Windows[0].Stale || q.Note == "" {
+		t.Fatalf("quota = %+v", q)
+	}
+	// once that weekly window has reset, it is not served any more
+	m.now = func() time.Time { return time.Unix(1798416001, 0) }
+	q, _ = m.Quota(context.Background())
+	if len(q.Windows) != 0 {
+		t.Errorf("a reset weekly window was served: %+v", q.Windows)
+	}
+}
+
+// The mint answer's keys are logged at debug when there is no usage — never
+// the api key or any value.
+func TestMetaOAuthNoUsageKeysAreSafeToLog(t *testing.T) {
+	keys := mintKeys([]byte(`{"api_key":"LLM_secret","subs_tier_name":"x","user_email":"a@b"}`))
+	if strings.Join(keys, ",") != "api_key,subs_tier_name,user_email" {
+		t.Errorf("keys = %v", keys)
+	}
+	for _, k := range keys {
+		if strings.Contains(k, "LLM_secret") || strings.Contains(k, "a@b") {
+			t.Errorf("a value leaked: %v", keys)
+		}
+	}
+}
+
+// The no-usage diagnostic reports the answer's KEYS, once per process.
+func TestMetaOAuthNoUsageHookOnceWithKeysOnly(t *testing.T) {
+	var calls [][]string
+	MetaOAuthNoUsageHook = func(k []string) { calls = append(calls, k) }
+	metaNoUsageOnce = sync.Once{}
+	t.Cleanup(func() { MetaOAuthNoUsageHook = nil; metaNoUsageOnce = sync.Once{} })
+	f := newMetaOAuthFake(t)
+	m := metaOAuthFor(t, f)
+	f.noUsage = true
+	if err := m.Connect(types.OAuthCredentials("ACCESS", "", 0, "")); err != nil {
+		t.Fatal(err)
+	}
+	m.Quota(context.Background())
+	m.Quota(context.Background())
+	if len(calls) != 1 {
+		t.Fatalf("hook called %d times, want once", len(calls))
+	}
+	got := strings.Join(calls[0], ",")
+	if !strings.Contains(got, "subs_tier_name") || strings.Contains(got, "subs_usage") || strings.Contains(got, "LLM_minted") {
+		t.Errorf("keys = %s", got)
 	}
 }

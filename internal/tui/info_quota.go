@@ -33,11 +33,14 @@ func quotaSection(provider string, q *types.Quota, err error, now time.Time) str
 		head += ansi.Dimmed(note)
 	}
 	b.WriteString(label("quota") + head + "\n")
+	if q.Note != "" {
+		b.WriteString(label("") + ansi.Dimmed(q.Note) + "\n")
+	}
 	for _, w := range q.Windows {
 		short, scope := infoview.WindowLabel(w)
 		line := label(short) + quotaBar(w.UsedPercent) + " " + infoview.Percent(w.UsedPercent)
-		if d := infoview.WindowDetail(scope, w.ResetsAt, now); d != "" {
-			line += "   " + ansi.Dimmed(d)
+		if d := infoview.WindowDetail(scope, w.ResetsAt, now) + infoview.WindowStaleNote(w); d != "" {
+			line += "   " + ansi.Dimmed(strings.TrimPrefix(d, " · "))
 		}
 		b.WriteString(line + "\n")
 	}

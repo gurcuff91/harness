@@ -127,3 +127,13 @@ func TestInfoPlainShowsTasksRowOnlyWhenAny(t *testing.T) {
 		t.Errorf("tasks go between the subagents and the channels:\n%s", out)
 	}
 }
+
+func TestQuotaRowsNoteAndStaleWindow(t *testing.T) {
+	now := time.Date(2026, 11, 21, 14, 0, 0, 0, time.UTC)
+	q := &types.Quota{Provider: "meta-oauth", Plan: "P", FetchedAt: now, Note: "no usage yet",
+		Windows: []types.QuotaWindow{{Name: "weekly", Label: "Weekly", UsedPercent: 4, ResetsAt: now.Add(26 * time.Hour), Stale: true}}}
+	got := QuotaRows("meta-oauth", q, nil, now)
+	if !strings.Contains(got, "no usage yet") || !strings.Contains(got, "earlier reading") {
+		t.Errorf("rows:\n%s", got)
+	}
+}

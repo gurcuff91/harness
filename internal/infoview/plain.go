@@ -126,12 +126,16 @@ func QuotaRows(provider string, q *types.Quota, err error, now time.Time) string
 	}
 	var b strings.Builder
 	b.WriteString(row("quota", Header(provider, q)+StaleNote(q, now)))
+	if q.Note != "" {
+		b.WriteString(row("", q.Note))
+	}
 	for _, w := range q.Windows {
 		label, scope := WindowLabel(w)
 		v := Bar(w.UsedPercent) + " " + Percent(w.UsedPercent)
 		if d := WindowDetail(scope, w.ResetsAt, now); d != "" {
 			v += "   " + d
 		}
+		v += WindowStaleNote(w)
 		switch Level(w.UsedPercent) {
 		case LevelCritical:
 			v += "  ⚠ almost out"

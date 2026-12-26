@@ -116,6 +116,15 @@ func StaleNote(q *types.Quota, now time.Time) string {
 	return " · stale (" + Ago(now.Sub(q.FetchedAt)) + " ago)"
 }
 
+// WindowStaleNote is " · earlier reading" for a window the provider did not
+// send this time (kept from an earlier reading), "" otherwise.
+func WindowStaleNote(w types.QuotaWindow) string {
+	if !w.Stale {
+		return ""
+	}
+	return " · earlier reading"
+}
+
 // Balance is a balance row value: "$12.50 of $20.00" (reset separate).
 func Balance(b *types.QuotaBalance) string {
 	return fmt.Sprintf("$%.2f of $%.2f", b.RemainingUSD, b.AllowanceUSD)

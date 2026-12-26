@@ -81,3 +81,21 @@ func TestQuotaBarColorsAndRounding(t *testing.T) {
 		t.Error("clamped")
 	}
 }
+
+// A note (meta-oauth between windows) is shown under the header, and a window
+// kept from an earlier reading says it is stale.
+func TestQuotaSectionNoteAndStaleWindow(t *testing.T) {
+	q := &types.Quota{Provider: "meta-oauth", Plan: "Muse Code Everyday Usage", FetchedAt: qNow,
+		Note:    "no usage yet in the current 5-hour window",
+		Windows: []types.QuotaWindow{{Name: "weekly", Label: "Weekly", UsedPercent: 4, ResetsAt: qNow.Add(26 * time.Hour), Stale: true}}}
+	got := stripANSI(quotaSection("meta-oauth", q, nil, qNow))
+	for _, want := range []string{
+		"  quota     meta-oauth · Muse Code Everyday Usage\n",
+		"no usage yet in the current 5-hour window",
+		"  weekly    █░░░░░░░░░   4%   resets in 1d 02h · earlier reading\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lacks %q in:\n%s", want, got)
+		}
+	}
+}

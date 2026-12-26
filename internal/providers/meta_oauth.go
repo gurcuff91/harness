@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +83,37 @@ type MetaOAuth struct {
 
 	cache map[string]types.ModelMeta
 	mu    sync.RWMutex
+
+	// lastWeekly is the weekly window of the last reading that had one: Meta
+	// omits ALL of subs_usage between 5-hour windows (measured), so it is
+	// served from here, marked stale, until it resets.
+	quotaMu    sync.Mutex
+	lastWeekly *types.QuotaWindow
+	// now is the clock (tests replace it).
+	now func() time.Time
+}
+
+// MetaOAuthNoUsageHook, when set, receives the top-level keys of a key-mint
+// answer that carried no usage (never a value: the answer holds the minted
+// api key) — ONCE per process, so a diagnostic does not repeat on every
+// /info. nil = silent. Set by a caller that logs (harness serve).
+var MetaOAuthNoUsageHook func(keys []string)
+
+var metaNoUsageOnce sync.Once
+
+// mintKeys lists the top-level keys of a JSON object, sorted — the only part
+// of a mint answer that is safe to log.
+func mintKeys(body []byte) []string {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(body, &top) != nil {
+		return nil
+	}
+	keys := make([]string, 0, len(top))
+	for k := range top {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func NewMetaOAuth() *MetaOAuth {
@@ -90,6 +122,7 @@ func NewMetaOAuth() *MetaOAuth {
 		listClient: llm.NewProviderClient(30 * time.Second),
 		apiBase:    metaOAuthAPIBase,
 		cache:      make(map[string]types.ModelMeta),
+		now:        time.Now,
 	}
 }
 
@@ -196,6 +229,10 @@ func (m *MetaOAuth) mint(ctx context.Context, token string) (*metaMint, error) {
 	var mm metaMint
 	if err := json.Unmarshal(body, &mm); err != nil || mm.APIKey == "" {
 		return nil, fmt.Errorf("meta-oauth: the key answer has no api_key")
+	}
+	if mm.SubsUsage == nil && MetaOAuthNoUsageHook != nil {
+		keys := mintKeys(body)
+		metaNoUsageOnce.Do(func() { MetaOAuthNoUsageHook(keys) })
 	}
 	if !mm.IsSubsActive {
 		msg := "meta-oauth: this Meta account has no active Muse Code subscription"
@@ -439,7 +476,30 @@ func (m *MetaOAuth) Quota(ctx context.Context) (*types.Quota, error) {
 	if err != nil {
 		return nil, err
 	}
-	return metaOAuthQuota(mm, time.Now()), nil
+	now := m.now()
+	q := metaOAuthQuota(mm, now)
+	m.quotaMu.Lock()
+	defer m.quotaMu.Unlock()
+	for _, w := range q.Windows {
+		if w.Name == "weekly" {
+			w := w
+			m.lastWeekly = &w
+		}
+	}
+	if mm.SubsUsage == nil {
+		// Measured: between 5-hour windows (the last one expired, nothing used
+		// in the new one) Meta sends no subs_usage at all — Muse Code itself
+		// shows "No usage data (server_sent_no_usage)". Say so, and keep the
+		// weekly window of an earlier reading while it has not reset. The
+		// 5-hour window is not invented: Meta gives its reset only once used.
+		q.Note = "no usage yet in the current 5-hour window: Meta sends no usage until the subscription is used again"
+		if w := m.lastWeekly; w != nil && now.Before(w.ResetsAt) {
+			kept := *w
+			kept.Stale = true
+			q.Windows = append(q.Windows, kept)
+		}
+	}
+	return q, nil
 }
 
 func metaOAuthQuota(mm *metaMint, now time.Time) *types.Quota {
