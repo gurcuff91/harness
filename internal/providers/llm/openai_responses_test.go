@@ -272,8 +272,10 @@ func TestParseResponsesStreamFullDialect(t *testing.T) {
 	if resp.Text != "hello world" {
 		t.Errorf("text = %q, want %q", resp.Text, "hello world")
 	}
-	if resp.Usage.InputTokens != 123 || resp.Usage.OutputTokens != 45 || resp.Usage.CacheRead != 100 {
-		t.Errorf("usage = %+v, want in=123 out=45 cacheRead=100", resp.Usage)
+	// input_tokens 123 INCLUDES the 100 cached: 23 fresh (measured semantics,
+	// see TestResponsesUsageSplitsCachedOutOfInput).
+	if resp.Usage.InputTokens != 23 || resp.Usage.OutputTokens != 45 || resp.Usage.CacheRead != 100 {
+		t.Errorf("usage = %+v, want in=23 out=45 cacheRead=100", resp.Usage)
 	}
 	// The ReAct loop executes tools from resp.ToolCalls (the RETURNED
 	// response) — the events are only the transports' rendering feed. A
@@ -479,5 +481,101 @@ func TestResponsesInputPlainMessageNeverCarriesSummary(t *testing.T) {
 	full, _ := json.Marshal(out)
 	if strings.Contains(string(full), "summary") {
 		t.Errorf("the full request wire carries a summary key on a non-reasoning input item: %s", full)
+	}
+}
+
+// input_tokens INCLUDES the cached ones on this dialect (measured on both
+// backends: Codex 3619 in / 3616 cached, Meta 6024 / 6004). The session's
+// accounting is Anthropic's (fresh + CacheRead + CacheWrite), so the parser
+// reports fresh = input − cached − written, each clamped, never negative.
+func TestResponsesUsageSplitsCachedOutOfInput(t *testing.T) {
+	for name, c := range map[string]struct {
+		usage                   string
+		fresh, read, write, out int
+	}{
+		"meta repeat":        {`{"input_tokens":6024,"output_tokens":64,"input_tokens_details":{"cached_tokens":6004}}`, 20, 6004, 0, 64},
+		"codex repeat":       {`{"input_tokens":3619,"output_tokens":5,"input_tokens_details":{"cached_tokens":3616}}`, 3, 3616, 0, 5},
+		"no cache":           {`{"input_tokens":485,"output_tokens":102,"input_tokens_details":{"cached_tokens":0}}`, 485, 0, 0, 102},
+		"with a cache write": {`{"input_tokens":1234,"output_tokens":45,"input_tokens_details":{"cached_tokens":1000,"cache_write_tokens":200}}`, 34, 1000, 200, 45},
+		"cached > input":     {`{"input_tokens":10,"output_tokens":1,"input_tokens_details":{"cached_tokens":50,"cache_write_tokens":9}}`, 0, 10, 0, 1},
+	} {
+		sse := `data: {"type":"response.completed","response":{"usage":` + c.usage + `}}` + "\n\n"
+		var usageEv types.StreamEvent
+		resp, err := parseResponsesStream(t.Context(), strings.NewReader(sse), "meta", func(e types.StreamEvent) {
+			if e.Type == types.StreamUsage {
+				usageEv = e
+			}
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		u := resp.Usage
+		if u.InputTokens != c.fresh || u.CacheRead != c.read || u.CacheWrite != c.write || u.OutputTokens != c.out {
+			t.Errorf("%s: usage = %+v, want fresh %d read %d write %d out %d", name, u, c.fresh, c.read, c.write, c.out)
+		}
+		if usageEv.InputTokens != c.fresh || usageEv.CacheRead != c.read || usageEv.CacheWrite != c.write {
+			t.Errorf("%s: usage event = %+v, want the same split", name, usageEv)
+		}
+	}
+}
+
+// response.incomplete is a TERMINAL event (measured on Meta: the output budget
+// ran out, here entirely on reasoning): the turn ends with what came, with its
+// usage, and it is not a dropped connection.
+func TestResponsesIncompleteEndsTheTurn(t *testing.T) {
+	sse := `data: {"type":"response.output_text.delta","delta":"partial"}` + "\n\n" +
+		`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":12,"output_tokens":40,"input_tokens_details":{"cached_tokens":0}}}}` + "\n\n"
+	resp, err := parseResponsesStream(t.Context(), strings.NewReader(sse), "meta", nil)
+	if err != nil {
+		t.Fatalf("incomplete must end the turn, not fail it: %v", err)
+	}
+	if resp.Text != "partial" || resp.Usage.InputTokens != 12 || resp.Usage.OutputTokens != 40 {
+		t.Errorf("resp = %+v", resp)
+	}
+}
+
+// The error event (a failure mid-stream, e.g. the server shutting down) is an
+// error naming the provider and carrying the server's code and message — not
+// "the connection dropped".
+func TestResponsesErrorEventIsAnError(t *testing.T) {
+	sse := `data: {"type":"error","code":"server_shutting_down","message":"The server is shutting down"}` + "\n\n"
+	_, err := parseResponsesStream(t.Context(), strings.NewReader(sse), "meta", nil)
+	if err == nil || !strings.Contains(err.Error(), "meta") || !strings.Contains(err.Error(), "server_shutting_down") || !strings.Contains(err.Error(), "The server is shutting down") {
+		t.Errorf("err = %v, want it to name the provider, the code and the message", err)
+	}
+	if err != nil && strings.Contains(err.Error(), "dropped") {
+		t.Errorf("an error event is not a dropped connection: %v", err)
+	}
+}
+
+// The encrypted reasoning is kept even when no readable summary came with it
+// (Meta's Ember never sends one; Codex sends none unless asked): the payload
+// and its id ARE the point of this dialect — they are what the next request
+// replays. Before, the message kept a thinking part only when summary text had
+// streamed, so on those turns the reasoning was silently never replayed.
+func TestEncryptedReasoningIsKeptWithoutASummary(t *testing.T) {
+	sse := `data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_a:rs_b","encrypted_content":"ENC","summary":[]}}` + "\n\n" +
+		`data: {"type":"response.output_text.delta","delta":"hi"}` + "\n\n" +
+		`data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n"
+	resp, err := parseResponsesStream(t.Context(), strings.NewReader(sse), "meta", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var th *types.ThinkingPart
+	for _, p := range resp.Message.Parts {
+		if p.Thinking != nil {
+			th = p.Thinking
+		}
+	}
+	if th == nil || th.Signature != "ENC" || th.OpenAIItemID != "rs_a:rs_b" || th.Content != "" {
+		t.Fatalf("thinking part = %+v, want the payload and its id with no content", th)
+	}
+	// and the next request replays it
+	body, err := ResponsesBody(&ResponsesRequest{Request: &types.Request{Model: "m", Messages: []types.Message{types.NewUserTextMessage("q"), resp.Message}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), `"type":"reasoning","id":"rs_a:rs_b","encrypted_content":"ENC","summary":[]`) {
+		t.Errorf("the reasoning was not replayed: %s", body)
 	}
 }

@@ -46,7 +46,7 @@ func replayHistory(c *conn, sessionID string, messages []types.Message) {
 					Content:       ptr(textBlock(p.Text)),
 				})
 
-			case p.Thinking != nil:
+			case p.Thinking != nil && p.Thinking.Content != "":
 				notify(c, sessionID, sessionUpdate{
 					SessionUpdate: "agent_thought_chunk",
 					Content:       ptr(textBlock(p.Thinking.Content)),

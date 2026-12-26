@@ -493,9 +493,21 @@ func parseResponsesStream(ctx context.Context, body io.Reader, providerName stri
 				})
 				delete(toolStates, item.ID)
 			}
-		case "response.completed", "response.failed":
+		case "error":
+			// A failure mid-stream (e.g. the server shutting down) arrives as a
+			// terminal event instead of an HTTP status: code and message at
+			// the top level. It is the provider's error, not a dropped stream.
+			var e struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			}
+			_ = json.Unmarshal([]byte(sse.Data), &e)
+			return nil, fmt.Errorf("%s stream error: %s: %s", providerName, e.Code, e.Message)
+		case "response.completed", "response.incomplete", "response.failed":
+			// response.incomplete is terminal too (the output budget ran out,
+			// measured on Meta): the turn ends with what came.
 			sawCompleted = true
-			// Usage rides the completed response envelope.
+			// Usage rides the final response envelope.
 			var envelope struct {
 				Usage struct {
 					InputTokens        int `json:"input_tokens"`
@@ -504,21 +516,21 @@ func parseResponsesStream(ctx context.Context, body io.Reader, providerName stri
 						CachedTokens     int `json:"cached_tokens"`
 						CacheWriteTokens int `json:"cache_write_tokens"`
 					} `json:"input_tokens_details"`
-					OutputTokensDetails struct {
-						ReasoningTokens int `json:"reasoning_tokens"`
-					} `json:"output_tokens_details"`
 				} `json:"usage"`
 			}
 			if err := json.Unmarshal(event.Response, &envelope); err == nil {
-				resp.Usage.InputTokens = envelope.Usage.InputTokens
+				// input_tokens INCLUDES the cached ones (measured on Codex
+				// 3619/3616 and Meta 6024/6004); the session counts fresh +
+				// CacheRead + CacheWrite, so the cached ones are taken out.
+				// cache_write_tokens (Codex's name for Anthropic's
+				// cache_creation_input_tokens) is taken from what is left.
+				in := envelope.Usage.InputTokens
+				read := clampInt(envelope.Usage.InputTokensDetails.CachedTokens, 0, in)
+				written := clampInt(envelope.Usage.InputTokensDetails.CacheWriteTokens, 0, in-read)
+				resp.Usage.InputTokens = in - read - written
 				resp.Usage.OutputTokens = envelope.Usage.OutputTokens
-				resp.Usage.CacheRead = envelope.Usage.InputTokensDetails.CachedTokens
-				// cache_write_tokens rides right beside cached_tokens — the
-				// Codex backend's name for what Anthropic calls
-				// cache_creation_input_tokens (verified live: the field exists
-				// on every response, 0 until the backend persists new prefix
-				// content to the prompt cache under this prompt_cache_key).
-				resp.Usage.CacheWrite = envelope.Usage.InputTokensDetails.CacheWriteTokens
+				resp.Usage.CacheRead = read
+				resp.Usage.CacheWrite = written
 			}
 			if event.Type == "response.failed" {
 				return nil, fmt.Errorf("%s response failed: %s", providerName, string(event.Response))
@@ -547,8 +559,17 @@ func parseResponsesStream(ctx context.Context, body io.Reader, providerName stri
 	// opaque payload ON the id it was issued for, so both must round-trip
 	// exactly as received.
 	resp.Message = types.NewAssistantToolCallMessageWithOpenAIReplay(textBuf, reasoningBuf, lastReasoningID, lastReasoningEncContent, resp.ToolCalls)
+	// The encrypted reasoning is kept even when no readable summary came with
+	// it (Meta's Ember never sends one; Codex none unless asked): the payload
+	// and its id are what the next request replays. The shared constructor
+	// keeps a thinking part only when it has text, so it is added here.
+	if reasoningBuf == "" && lastReasoningEncContent != "" && lastReasoningID != "" {
+		resp.Message.Parts = append([]types.ContentPart{{Thinking: &types.ThinkingPart{
+			Signature: lastReasoningEncContent, OpenAIItemID: lastReasoningID,
+		}}}, resp.Message.Parts...)
+	}
 	emit(types.StreamEvent{
-		Type: types.StreamUsage, InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, CacheRead: resp.Usage.CacheRead,
+		Type: types.StreamUsage, InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, CacheRead: resp.Usage.CacheRead, CacheWrite: resp.Usage.CacheWrite,
 	})
 	emit(types.StreamEvent{Type: types.StreamDone})
 	return resp, nil

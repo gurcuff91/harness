@@ -1,4 +1,4 @@
 {
-  "error": "stream ended unexpectedly before completion (no response.completed marker received) — the connection likely dropped mid-response",
+  "error": "codex-oauth stream error: server_shutting_down: The server is shutting down",
   "events": null
 }

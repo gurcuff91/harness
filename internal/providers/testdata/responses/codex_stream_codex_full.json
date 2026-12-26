@@ -120,10 +120,10 @@
       "ToolID": "",
       "ToolName": "",
       "ToolArgs": null,
-      "InputTokens": 1234,
+      "InputTokens": 34,
       "OutputTokens": 45,
       "CacheRead": 1000,
-      "CacheWrite": 0
+      "CacheWrite": 200
     },
     {
       "Type": 6,
@@ -189,7 +189,7 @@
       }
     ],
     "usage": {
-      "input_tokens": 1234,
+      "input_tokens": 34,
       "output_tokens": 45,
       "cache_read_input_tokens": 1000,
       "cache_creation_input_tokens": 200

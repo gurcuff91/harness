@@ -152,3 +152,22 @@ func TestReplayHistoryUserMessageShowsMetaDisplay(t *testing.T) {
 		t.Errorf("plain message lost: %s", raw(1))
 	}
 }
+
+// Reasoning with no readable text (only an encrypted payload to replay to the
+// provider) shows nothing: an empty thought chunk is noise to the editor.
+func TestReplayHistorySkipsReasoningWithNoText(t *testing.T) {
+	var buf bytes.Buffer
+	c := newConn(nil, &buf)
+	m := types.Message{Role: types.RoleAssistant, Parts: []types.ContentPart{
+		{Thinking: &types.ThinkingPart{Signature: "ENC", OpenAIItemID: "rs_1"}},
+		{Text: "answer"},
+	}}
+	replayHistory(c, "sess1", []types.Message{m})
+	notes := decodeNotifications(t, &buf)
+	if len(notes) != 1 {
+		t.Fatalf("expected only the answer, got %d notifications", len(notes))
+	}
+	if u := notes[0]["params"].(map[string]any)["update"].(map[string]any); u["sessionUpdate"] != "agent_message_chunk" {
+		t.Errorf("sessionUpdate = %v", u["sessionUpdate"])
+	}
+}

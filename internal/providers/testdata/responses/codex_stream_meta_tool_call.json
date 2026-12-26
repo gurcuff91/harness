@@ -75,6 +75,13 @@
       "role": "assistant",
       "parts": [
         {
+          "thinking": {
+            "content": "",
+            "signature": "Q-PaDgFGkIlcuBBTbD4izpsJiSgnQqZ7J_5wbuzMxPvvGCFgDoZAPP7WJ3YeL5U7TNMLYPIYD1OaymhYuymJMOxE2P9Pts1SaBUcIZ-VsNfuNgV125HM449qpqrk2oQKxoZIs-JXOjvL8dQCi9SdqmdgA1mJJJoz5C7AN721DVBXSCNj_K1WMD7KAVHFzyFqkuBihqEVgfHgykpbHgMIwv4BqqU-MTU_joWVaTJ2nxeYYsiS9y8su1Q7LQq9BVkm3VuzCGaRPY6AUtKtXbsjQWyM-An71OwqxjZ0JD3rxRCMHhP6FVkK2grnzHyRPKlZWYJrybELjINcOnpsrWu-SKmj0EDZLTwKUE_GLJ531MZyQIeJljc2tpTOkgMHPM9WRRFhcnQL6Aiwyth_usNBmT5RLRxANM-9LWSrf41V1NzsNCWVa9PJkKUNxvqWq7VrDVGnhF1PwZj3bVfDh7YK3-pqxez1LMT6E0o8rhT-gI9t-mQnKYqi1MpZkd1ROUKz4yGSCOcATuoyfrOBhcDlrGTzuR6bn89tFPaP7rHBnJvuf6XDDGIhhStDuO0lic9zukFDUA9WNt910i_GEEYeC6KGN57Tc482FzNzsc6-yl613K8acqjDWc8KesN0rNEUG0uS2hkyUUbIXXAWu98oC71PW9FGIJH9M-V9e8iVkUQnEsbb_uC-uXqKGC37ubfZGaBcIcbR8ZMcKPQn2M1xiqy1D5lGQk2Rfy9hp3S6r3vtIHt6Ujrr3vI0OgfNsc6O4F98Dh7uSk049oCJMVSi93ldE42CLnTn2eSPFlEVbc_BzI-yICsHtIa1jC0uGcyndZeq8zReG0qOzFnUDouAduHgrDO_sHA7FuSnHjTsVf0v7vrDdOSfdyzf1wmYb2vzJz9qventjl7u91U213Mk4hWPWnErRefv95959cAW--oAuDx5gsNgEMCyf0DQH4l1Z3_tlVZW4TZeSuj1GrHycWyz9uSaYJBlENUjucR5p2xCfc3E3kTtEYYa3leVGska1FbmUehDEEZ1yeMRQzMMfNDWx-popcBPPbbAF_SV-veBUGtq1jI2QRFuITSeHblErLc4bx3xRHdVMySmxPYylUMxNF-_vPXUoNLhbzPn8VIAmtMWq898QNd40WclFrjn_knI348O6qb4sv-5BxzTpURdccanglYySutfqg8kLHrmZObIhzYLF7ttmVq5AXOcsrmdN6d3-H4tHMqeGto3mXL7E6filAcIBtoSSssWNRnpODfc_AmODfT68V_4fqf2t0T3OTFxtiCgNmLRHbgqfbFZUnv05nE1AIxu2gMdWt5OLwj8Yt0kDZArvUibPEXqXULnJj5xhs23RqCK5SVfFi7TRsgU1e1YJigYDYQvJceYQO0EMr6EvmsZZMi82T53kZIoInqfSM7CxqcI9A",
+            "openai_item_id": "rs_6b2fe44cd55302f8985e4ca1:rs_01a2b313cc0273d6aa076cac62962c5e"
+          }
+        },
+        {
           "text": "checking"
         },
         {
