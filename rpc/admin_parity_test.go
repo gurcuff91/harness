@@ -34,6 +34,7 @@ var admCovered = map[string]string{
 	"Providers.ReloadCustom":      "admin/providers/reload_custom",
 	"Providers.RegisterOpenAI":    "admin/providers/register_openai",
 	"Providers.RegisterAnthropic": "admin/providers/register_anthropic",
+	"Providers.RegisterResponses": "admin/providers/register_responses",
 	"Providers.Unregister":        "admin/providers/unregister",
 
 	"Settings.Get":              "admin/settings/get",

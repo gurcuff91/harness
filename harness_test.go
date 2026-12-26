@@ -330,9 +330,9 @@ func TestCustomProviderEndToEnd(t *testing.T) {
 	if _, err := c.PutCustomProvider("bad-type", client.CustomProvider{Type: "gemini", URL: "https://x"}); err == nil {
 		t.Error("expected an error for an unsupported custom provider type")
 	}
-	// "openai-responses" is the planned (TODO) third dialect: not accepted yet.
-	if _, err := c.PutCustomProvider("bad-responses", client.CustomProvider{Type: "openai-responses", URL: "https://x"}); err == nil {
-		t.Error("openai-responses must not be accepted until it is implemented")
+	// Accept: "openai-responses" (the Responses API), stored like the others.
+	if _, err := c.PutCustomProvider("good-responses", client.CustomProvider{Type: "openai-responses", URL: "https://x/v1"}); err != nil {
+		t.Errorf("openai-responses custom provider rejected: %v", err)
 	}
 	// Accept: "anthropic" is a supported type, stored and listed like "openai".
 	if _, err := c.PutCustomProvider("good-anthropic", client.CustomProvider{Type: "anthropic", URL: "https://x"}); err != nil {
