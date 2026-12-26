@@ -49,6 +49,7 @@ var reservedProviderNames = map[string]bool{
 	"openai":       true,
 	"opencode-go":  true,
 	"synthetic":    true,
+	"meta":         true,
 }
 
 // IsReservedProviderName reports whether name collides with a built-in

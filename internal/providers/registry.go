@@ -162,6 +162,7 @@ func initRegistry() {
 		NewOpenAI(),
 		NewOpenCodeGo(),
 		NewSynthetic(),
+		NewMeta(),
 		NewMiniMax(),
 		NewOllamaCloud(),
 		NewOllama(),
