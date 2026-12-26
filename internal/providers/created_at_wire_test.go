@@ -1,7 +1,6 @@
 package providers
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -30,11 +29,10 @@ func TestCreatedAtNeverReachesAProvider(t *testing.T) {
 	for _, raw := range buildWireMessages(msgs) {
 		wire = append(wire, string(raw))
 	}
-	items, err := buildCodexInput(msgs)
+	b, err := llm.ResponsesBody(&llm.ResponsesRequest{Request: &types.Request{Model: "m", Messages: msgs}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(items)
 	wire = append(wire, string(b))
 	for _, w := range wire {
 		if strings.Contains(w, "created_at") || strings.Contains(w, "2026-11-19") {

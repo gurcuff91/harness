@@ -1,5 +1,5 @@
 {
-  "error": "codex response failed: {\"status\":\"failed\",\"error\":{\"code\":\"server_error\",\"message\":\"over quota\"}}",
+  "error": "codex-oauth response failed: {\"status\":\"failed\",\"error\":{\"code\":\"server_error\",\"message\":\"over quota\"}}",
   "events": [
     {
       "Type": 0,

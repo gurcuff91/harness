@@ -1,9 +1,9 @@
 package providers
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -252,62 +252,57 @@ func (c *CodexOAuth) CompleteStream(ctx context.Context, req *types.Request, cb 
 		return nil, fmt.Errorf("oauth token: %w", err)
 	}
 
-	codexReq, err := buildCodexRequest(req, c.session)
-	if err != nil {
-		return nil, err
+	headers := map[string]string{
+		"Authorization": "Bearer " + creds.AccessToken,
+		"originator":    codexOriginator,
+		"User-Agent":    codexUserAgent(),
+		// Header name is "session-id" (hyphen), NOT "session_id" — verified
+		// against Codex CLI's own codex-api/src/requests/headers.rs
+		// (build_session_headers inserts literal "session-id"/"thread-id").
+		// This is the header the backend's prompt-cache router actually keys
+		// on; prompt_cache_key in the body is the routing HINT, but shipping
+		// the wrong header name here meant every request could land on a
+		// different backend worker with no warm cache to write against —
+		// the likely root cause of cache_write_tokens reading 0 across an
+		// entire live session (investigated 2026-09-10).
+		"session-id": c.session,
 	}
-	data, err := json.Marshal(codexReq)
-	if err != nil {
-		return nil, fmt.Errorf("marshal request: %w", err)
-	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, "POST", codexResponsesURL, bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	httpReq.Header.Set("Authorization", "Bearer "+creds.AccessToken)
-	httpReq.Header.Set("originator", codexOriginator)
-	httpReq.Header.Set("User-Agent", codexUserAgent())
-	// Header name is "session-id" (hyphen), NOT "session_id" — verified
-	// against Codex CLI's own codex-api/src/requests/headers.rs
-	// (build_session_headers inserts literal "session-id"/"thread-id").
-	// This is the header the backend's prompt-cache router actually keys
-	// on; prompt_cache_key in the body is the routing HINT, but shipping
-	// the wrong header name here meant every request could land on a
-	// different backend worker with no warm cache to write against —
-	// the likely root cause of cache_write_tokens reading 0 across an
-	// entire live session (investigated 2026-09-10).
-	httpReq.Header.Set("session-id", c.session)
 	if creds.AccountID != "" {
-		httpReq.Header.Set("ChatGPT-Account-ID", creds.AccountID)
+		headers["ChatGPT-Account-ID"] = creds.AccountID
 	}
-
-	httpResp, err := c.client.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("http request: %w", err)
-	}
-	defer httpResp.Body.Close()
-
-	// 401 = token expired/revoked. auth.openai.com rotates refresh tokens on
-	// every refresh, and the tokenManager's own RMW path already handles
+	resp, err := llm.DoResponsesStream(ctx, c.client, codexResponsesURL, headers, codexResponsesRequest(req, c.session), cb)
+	// 401/403 = token expired/revoked. auth.openai.com rotates refresh tokens
+	// on every refresh, and the tokenManager's own RMW path already handles
 	// refresh; a 401 after ResolveCredentials (which just refreshed) means
 	// the credential is genuinely dead — surface a re-auth message.
-	if httpResp.StatusCode == 401 || httpResp.StatusCode == 403 {
-		b, _ := io.ReadAll(httpResp.Body)
-		return nil, fmt.Errorf("codex-oauth session expired (run 'harness connect codex-oauth' to re-authenticate): HTTP %d: %s", httpResp.StatusCode, string(b))
+	var apiErr *types.ProviderAPIError
+	if errors.As(err, &apiErr) && (apiErr.Status == 401 || apiErr.Status == 403) {
+		return nil, fmt.Errorf("codex-oauth session expired (run 'harness connect codex-oauth' to re-authenticate): %w", err)
 	}
-	if httpResp.StatusCode != http.StatusOK {
-		b, _ := io.ReadAll(httpResp.Body)
-		return nil, types.NewProviderAPIError("codex-oauth", httpResp.StatusCode, b)
-	}
+	return resp, err
+}
 
-	resp, err := parseCodexStream(ctx, httpResp.Body, cb)
-	if err != nil {
-		return nil, err
+// codexResponsesRequest is what Codex adds to the shared Responses dialect:
+// its name in errors, the conversation id as prompt_cache_key, and its
+// thinking levels — Codex has no xhigh/max (both clamp to high) and "off"
+// sends no reasoning object (the backend picks the model's own default).
+func codexResponsesRequest(req *types.Request, sessionID string) *llm.ResponsesRequest {
+	return &llm.ResponsesRequest{
+		Request:        req,
+		ProviderName:   "codex-oauth",
+		PromptCacheKey: sessionID,
+		Reasoning:      codexReasoning,
 	}
-	return resp, nil
+}
+
+func codexReasoning(level, _ string) *llm.ResponsesReasoning {
+	switch level {
+	case "low", "medium", "high":
+		return &llm.ResponsesReasoning{Effort: level}
+	case "xhigh", "max":
+		return &llm.ResponsesReasoning{Effort: "high"}
+	}
+	return nil
 }
 
 // Dialect implements Provider.
@@ -339,482 +334,8 @@ func (c *CodexOAuth) Upstream() (Upstream, error) {
 	}, nil
 }
 
-// ── Request translation: internal format → Codex Responses dialect ───────
-
-// codexToolStreamState tracks one in-flight function_call announced by
-// output_item.added — its backend item id (the key), the canonical harness
-// tool id (so Start/Delta/End all carry the SAME id and the TUI's block
-// pairing works), the function name, and the accumulated argument deltas.
-type codexToolStreamState struct {
-	callID  string
-	name    string
-	argsBuf strings.Builder
-}
-
-// canonicalID maps the backend's call_id into the harness-canonical
-// "toolu_<24chars>" form — the same multi-provider standard every parser
-// feeds the store (parseOpenAIStream hashes "call_xxx" IDs through the same
-// llm.ToolIDFor; Anthropic's native toolu_ IDs pass through unchanged), so
-// a session's persisted tool IDs stay resume-compatible across providers.
-// Deterministic: same call_id → same canonical id.
-func (s *codexToolStreamState) canonicalID() string {
-	return llm.ToolIDFor(s.callID)
-}
-
-// codexRequest is the wire format chatgpt.com/backend-api/codex/responses
-// expects — the Responses API dialect, NOT Chat Completions (api.openai.com).
-// Field-by-field notes are per-target research-verified requirements, not
-// style choices:
-//   - store: false is MANDATORY — the backend rejects store:true outright
-//     (HTTP 400 "Store must be set to false"), and that in turn is why
-//     previous_response_id chaining is impossible: the whole conversation is
-//     resent every turn, and the server's prompt cache (routed by the
-//     session_id header + prompt_cache_key) is what makes that affordable.
-//   - max_output_tokens is OMITTED — the backend rejects it as an unsupported
-//     parameter, unlike the public Responses API (Zed comment verbatim). The
-//     AgentOptions.MaxTokens value is deliberately dropped for this provider.
-//   - system messages are HOISTED to the top-level instructions field
-//     (joined "\n\n") rather than sent as input items.
-//   - tools are FLAT (name/parameters at top level, no "function" nesting).
-type codexRequest struct {
-	Model             string           `json:"model"`
-	Instructions      string           `json:"instructions,omitempty"`
-	Input             []codexInputItem `json:"input"`
-	Tools             []codexTool      `json:"tools,omitempty"`
-	ToolChoice        string           `json:"tool_choice,omitempty"`
-	ParallelToolCalls *bool            `json:"parallel_tool_calls,omitempty"`
-	Stream            bool             `json:"stream"`
-	Store             bool             `json:"store"`
-	Include           []string         `json:"include,omitempty"`
-	PromptCacheKey    string           `json:"prompt_cache_key,omitempty"`
-	Reasoning         *codexReasoning  `json:"reasoning,omitempty"`
-}
-
-type codexReasoning struct {
-	Effort string `json:"effort,omitempty"`
-}
-
-type codexTool struct {
-	Type        string          `json:"type"` // "function"
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Parameters  json.RawMessage `json:"parameters"`
-}
-
-// codexInputItem is one input item — the Responses API's tagged union
-// ({"type": ...}). Only the variants harness's conversation shape produces:
-// messages (user text/image, assistant text), function_call /
-// function_call_output pairs, and reasoning replay items.
-// Encoding via marshalJSON with manual type tagging (Go's encoding/json has
-// no tagged enums; a single struct with an explicit Type field set per
-// variant keeps the wire shape explicit).
-type codexInputItem struct {
-	Type string `json:"type"` // "message" | "function_call" | "function_call_output" | "reasoning"
-
-	// message variant
-	Role    string         `json:"role,omitempty"`
-	Content []codexContent `json:"content,omitempty"`
-
-	// function_call variant
-	Name      string `json:"name,omitempty"`
-	Arguments string `json:"arguments,omitempty"`
-	CallID    string `json:"call_id,omitempty"`
-
-	// function_call_output variant. Responses API accepts either a plain
-	// JSON string OR an array of content parts ([]codexContent, "input_text"/
-	// "input_image") — the same shape as a message's own Content field.
-	// json.RawMessage lets buildCodexInput emit either wire shape from the
-	// same struct field: a marshaled Go string when the tool result is
-	// text-only, a marshaled []codexContent array when it carries images
-	// (see buildCodexInput's ToolResult case).
-	Output json.RawMessage `json:"output,omitempty"`
-
-	// reasoning variant — summary MUST be present ON REASONING ITEMS (an
-	// empty [] passes; the field being OMITTED there is rejected: 400
-	// missing_required_parameter) but must NOT appear on ANY other item
-	// shape (400 unknown_parameter 'input[N].summary' — the fat-struct bug
-	// Gus hit: a plain message item serialized "summary":null). Pointer +
-	// nil = omitted; reasoning items set &[].
-	ID               string            `json:"id,omitempty"`
-	EncryptedContent string            `json:"encrypted_content,omitempty"`
-	Summary          *[]map[string]any `json:"summary,omitempty"`
-}
-
-type codexContent struct {
-	Type string `json:"type"` // "input_text" | "input_image" | "output_text"
-	Text string `json:"text,omitempty"`
-	// ImageURL for input_image
-	ImageURL string `json:"image_url,omitempty"`
-}
-
 func codexUserAgent() string {
 	return fmt.Sprintf("codex_cli_rs/%s (external, cli)", codexVersion)
-}
-
-func buildCodexRequest(req *types.Request, sessionID string) (*codexRequest, error) {
-	// System prompt → top-level instructions (the backend requires this).
-	instructions := req.SystemPrompt
-
-	// Reasoning effort from thinking level. Codex has no xhigh/max — clamp
-	// both to high. "off" omits the field entirely (the backend picks the
-	// model's own default_reasoning_level).
-	var reasoning *codexReasoning
-	switch req.ThinkingLevel {
-	case "low", "medium", "high":
-		reasoning = &codexReasoning{Effort: req.ThinkingLevel}
-	case "xhigh", "max":
-		reasoning = &codexReasoning{Effort: "high"}
-	}
-
-	input, err := buildCodexInput(req.Messages)
-	if err != nil {
-		return nil, err
-	}
-
-	out := &codexRequest{
-		Model:        req.Model,
-		Instructions: instructions,
-		Input:        input,
-		Stream:       true,
-		Store:        false,
-		Include:      []string{"reasoning.encrypted_content"},
-		// prompt_cache_key = the conversation's stable session id, exactly
-		// as Codex CLI does — it's the server-side prompt-cache routing key.
-		PromptCacheKey: sessionID,
-		Reasoning:      reasoning,
-	}
-	if req.SystemPrompt == "" {
-		out.Instructions = ""
-	}
-
-	if len(req.Tools) > 0 {
-		for _, t := range req.Tools {
-			out.Tools = append(out.Tools, codexTool{
-				Type:        "function",
-				Name:        t.Name,
-				Description: t.Description,
-				Parameters:  t.InputSchema,
-			})
-		}
-		auto := "auto"
-		out.ToolChoice = auto
-		parallel := true
-		out.ParallelToolCalls = &parallel
-	}
-	return out, nil
-}
-
-// marshalCodexToolOutput builds function_call_output's "output" field.
-// Responses API accepts either a plain string or an array of content parts
-// ("input_text"/"input_image", same shape as a user message's own content)
-// — see OpenRouter's Responses tool-calling reference. Without this, a
-// tool's returned images (e.g. Read loading a screenshot) were silently
-// dropped: the old code always sent the plain-string Output, discarding
-// ToolResult.Images entirely, so a vision-capable model never received the
-// image bytes for its own tool_result — reproduced live against
-// gpt-5.6-luna via codex-oauth (the model had to fall back to an OCR
-// workaround instead of seeing the screenshot).
-//
-// Text-only results keep the plain-string shape (matches Codex CLI's own
-// behavior and avoids any risk of the array shape being rejected where a
-// string was always accepted). Only image-bearing results use the array
-// shape, mirroring anthropic.go/openai.go's own image handling.
-func marshalCodexToolOutput(tr *types.ToolResult) (json.RawMessage, error) {
-	if len(tr.Images) == 0 {
-		return json.Marshal(tr.Output)
-	}
-	var parts []codexContent
-	if tr.Output != "" {
-		parts = append(parts, codexContent{Type: "input_text", Text: tr.Output})
-	}
-	for _, img := range tr.Images {
-		parts = append(parts, codexContent{
-			Type:     "input_image",
-			ImageURL: "data:" + img.MimeType + ";base64," + img.Base64,
-		})
-	}
-	return json.Marshal(parts)
-}
-
-// buildCodexInput translates harness's provider-agnostic messages into the
-// Responses API's tagged input items. Tool-call pairing is keyed by the
-// SAME ids the provider assigned (call_id on function_call, call_id on
-// function_call_output) — no re-keying needed, unlike the Anthropic mapping.
-func buildCodexInput(messages []types.Message) ([]codexInputItem, error) {
-	var items []codexInputItem
-	for _, m := range messages {
-		for _, p := range m.Parts {
-			switch {
-			case p.ToolResult != nil:
-				output, err := marshalCodexToolOutput(p.ToolResult)
-				if err != nil {
-					return nil, err
-				}
-				items = append(items, codexInputItem{
-					Type:   "function_call_output",
-					CallID: p.ToolResult.ID,
-					Output: output,
-				})
-			case p.ToolCall != nil:
-				args := string(p.ToolCall.Input)
-				items = append(items, codexInputItem{
-					Type:      "function_call",
-					Name:      p.ToolCall.Name,
-					Arguments: args,
-					CallID:    p.ToolCall.ID,
-				})
-			case p.Thinking != nil:
-				// Replay ONLY when we hold the backend's own opaque pair —
-				// the encrypted_content (Signature) AND the item id it was
-				// issued under (OpenAIItemID). The backend verifies the
-				// payload is bound to that exact id: replaying it under a
-				// synthetic id 400s "Encrypted content item_id did not match
-				// the target item id" (verified live). Other verified shapes:
-				//   - empty encrypted_content + summary:[]                → 400
-				//     unknown_parameter 'input[N].summary' (Gus's original
-				//     error — an empty-content item is a DIFFERENT shape where
-				//     summary isn't a field at all)
-				//   - absent summary (with encrypted_content present)     → 400
-				//     missing_required_parameter
-				// So: no real token pair → DROP the reasoning item entirely
-				// (the conversation replays without it; the backend re-reasons
-				// from context, exactly what any non-encrypted provider does).
-				// It's a prompt-cache hint, not a correctness requirement.
-				if p.Thinking.Signature != "" && p.Thinking.OpenAIItemID != "" {
-					emptySummary := []map[string]any{}
-					items = append(items, codexInputItem{
-						Type:             "reasoning",
-						ID:               p.Thinking.OpenAIItemID,
-						EncryptedContent: p.Thinking.Signature,
-						Summary:          &emptySummary, // MUST be present ([]), pointer so other shapes omit it
-					})
-				}
-			case p.Image != nil:
-				items = append(items, codexInputItem{
-					Type: "message", Role: "user",
-					Content: []codexContent{{Type: "input_image", ImageURL: "data:" + p.Image.MimeType + ";base64," + p.Image.Base64}},
-				})
-			case p.Text != "":
-				role := "user"
-				if m.Role == types.RoleAssistant {
-					role = "assistant"
-					items = append(items, codexInputItem{
-						Type: "message", Role: role,
-						Content: []codexContent{{Type: "output_text", Text: p.Text}},
-					})
-					continue
-				}
-				items = append(items, codexInputItem{
-					Type: "message", Role: role,
-					Content: []codexContent{{Type: "input_text", Text: p.Text}},
-				})
-			}
-		}
-	}
-	return items, nil
-}
-
-// ── SSE parsing — the Codex Responses dialect ────────────────────────────
-
-// parseCodexStream parses chatgpt.com's Responses SSE dialect. Deliberately
-// NOT parseOpenAIStream — api.openai.com's chunk shape (choices[].delta) is
-// entirely different from this event stream (response.* typed events).
-// Same dropped-connection hardening contract as v0.76.53: the channel
-// closing without response.completed is an error, not success.
-func parseCodexStream(ctx context.Context, body io.Reader, cb types.StreamCallback) (*types.Response, error) {
-	emit := func(e types.StreamEvent) {
-		if cb != nil {
-			cb(e)
-		}
-	}
-
-	resp := &types.Response{}
-	var textBuf, reasoningBuf string
-	var lastReasoningID, lastReasoningEncContent string
-	// Accumulate tool calls for resp.ToolCalls — the ReAct loop executes
-	// tools from the RETURNED response, not from the event stream (events
-	// are the frontends' rendering feed; see parseOpenAIStream doing the
-	// same). Missing this made a function_call turn persist an empty
-	// assistant message and execute nothing — "the model said nothing".
-	var pendingTools []types.ToolCall
-
-	sseCh, sseErr := llm.ParseSSE(ctx, body)
-	sawCompleted := false
-
-	// Tool-call streaming state — the Codex dialect announces a function_call
-	// via output_item.added (id/call_id/name, empty arguments), streams its
-	// arguments via response.function_call_arguments.delta, and finalizes it
-	// via output_item.done. All three map onto harness's own three-phase
-	// tool event flow (StreamToolStart → StreamToolDelta → StreamToolEnd):
-	// without ToolStart/ToolDelta the frontends never render the tool
-	// header/streaming args while the call executes (observed live: the TUI
-	// showed nothing during the entire Bash/web_search execution).
-	toolStates := map[string]*codexToolStreamState{} // keyed by output_item id
-
-	for sse := range sseCh {
-		var event struct {
-			Type     string          `json:"type"`
-			Item     json.RawMessage `json:"item"`
-			Delta    string          `json:"delta"`
-			Response json.RawMessage `json:"response"`
-		}
-		if err := json.Unmarshal([]byte(sse.Data), &event); err != nil {
-			continue // non-JSON line (comment/keepalive) — skip
-		}
-		switch event.Type {
-		case "response.output_text.delta":
-			textBuf += event.Delta
-			emit(types.StreamEvent{Type: types.StreamTextDelta, Delta: event.Delta})
-		case "response.reasoning_text.delta", "response.reasoning_summary_text.delta":
-			reasoningBuf += event.Delta
-			emit(types.StreamEvent{Type: types.StreamThinkingDelta, Delta: event.Delta})
-		case "response.output_item.added":
-			var item struct {
-				Type   string `json:"type"`
-				ID     string `json:"id"`
-				CallID string `json:"call_id"`
-				Name   string `json:"name"`
-			}
-			if err := json.Unmarshal(event.Item, &item); err != nil || item.Type != "function_call" {
-				continue
-			}
-			st := &codexToolStreamState{
-				callID:  item.CallID,
-				name:    item.Name,
-				argsBuf: strings.Builder{},
-			}
-			toolStates[item.ID] = st
-			emit(types.StreamEvent{Type: types.StreamToolStart, ToolID: st.canonicalID(), ToolName: st.name})
-		case "response.function_call_arguments.delta":
-			// The delta event carries the item id (not call_id) — the same
-			// key output_item.added registered.
-			var d struct {
-				ItemID string `json:"item_id"`
-				Delta  string `json:"delta"`
-			}
-			if err := json.Unmarshal([]byte(sse.Data), &d); err != nil {
-				continue
-			}
-			st, ok := toolStates[d.ItemID]
-			if !ok || d.Delta == "" {
-				continue
-			}
-			st.argsBuf.WriteString(d.Delta)
-			emit(types.StreamEvent{Type: types.StreamToolDelta, ToolID: st.canonicalID(), ToolName: st.name, Delta: d.Delta})
-		case "response.output_item.done":
-			var item struct {
-				Type       string `json:"type"`
-				ID         string `json:"id"`
-				CallID     string `json:"call_id"`
-				Name       string `json:"name"`
-				Arguments  string `json:"arguments"`
-				EncContent string `json:"encrypted_content"`
-			}
-			if err := json.Unmarshal(event.Item, &item); err != nil {
-				continue
-			}
-			if item.Type == "reasoning" {
-				// Capture the encrypted payload AND its item id for the NEXT
-				// turn's replay — the backend verifies the payload is
-				// cryptographically bound to the id ("Encrypted content
-				// item_id did not match the target item id" on mismatch),
-				// so both must round-trip exactly as received.
-				lastReasoningID = item.ID
-				lastReasoningEncContent = item.EncContent
-			}
-			if item.Type == "function_call" {
-				// Finalize the three-phase flow: reuse the state the added
-				// event registered (its canonicalID — so Start/Delta/End all
-				// carry the SAME tool id and the TUI's block pairing works),
-				// but the FINAL arguments come from the done item (the
-				// authoritative complete string).
-				st, known := toolStates[item.ID]
-				var canonicalID, name string
-				if known {
-					canonicalID = st.canonicalID()
-					name = st.name
-				} else {
-					// Added event never arrived (defensive) — derive from the
-					// done item alone.
-					name = item.Name
-					canonicalID = llm.ToolIDFor(item.CallID)
-				}
-				input := json.RawMessage(item.Arguments)
-				if len(input) == 0 {
-					input = json.RawMessage("{}")
-				}
-				if !json.Valid(input) {
-					if safe, err := json.Marshal(item.Arguments); err == nil {
-						input = json.RawMessage(`{"` + types.RawWrapperKey + `":` + string(safe) + `}`)
-					} else {
-						input = json.RawMessage("{}")
-					}
-				}
-				emit(types.StreamEvent{Type: types.StreamToolEnd, ToolID: canonicalID, ToolName: name, ToolArgs: input})
-				pendingTools = append(pendingTools, types.ToolCall{
-					ID: canonicalID, Name: name, Input: input,
-				})
-				delete(toolStates, item.ID)
-			}
-		case "response.completed", "response.failed":
-			sawCompleted = true
-			// Usage rides the completed response envelope.
-			var envelope struct {
-				Usage struct {
-					InputTokens        int `json:"input_tokens"`
-					OutputTokens       int `json:"output_tokens"`
-					InputTokensDetails struct {
-						CachedTokens     int `json:"cached_tokens"`
-						CacheWriteTokens int `json:"cache_write_tokens"`
-					} `json:"input_tokens_details"`
-					OutputTokensDetails struct {
-						ReasoningTokens int `json:"reasoning_tokens"`
-					} `json:"output_tokens_details"`
-				} `json:"usage"`
-			}
-			if err := json.Unmarshal(event.Response, &envelope); err == nil {
-				resp.Usage.InputTokens = envelope.Usage.InputTokens
-				resp.Usage.OutputTokens = envelope.Usage.OutputTokens
-				resp.Usage.CacheRead = envelope.Usage.InputTokensDetails.CachedTokens
-				// cache_write_tokens rides right beside cached_tokens — the
-				// Codex backend's name for what Anthropic calls
-				// cache_creation_input_tokens (verified live: the field exists
-				// on every response, 0 until the backend persists new prefix
-				// content to the prompt cache under this prompt_cache_key).
-				resp.Usage.CacheWrite = envelope.Usage.InputTokensDetails.CacheWriteTokens
-			}
-			if event.Type == "response.failed" {
-				return nil, fmt.Errorf("codex response failed: %s", string(event.Response))
-			}
-		}
-	}
-
-	// Dropped-connection hardening (v0.76.53 contract): the channel closing
-	// is not by itself proof of completion — errFn() reports a genuine read
-	// error once drained, and !sawCompleted catches a silent server-side
-	// truncation. Both turn into a real error through the same path any
-	// other stream error already flows through.
-	if err := sseErr(); err != nil {
-		return nil, fmt.Errorf("stream connection lost: %w", err)
-	}
-	if !sawCompleted {
-		return nil, fmt.Errorf("stream ended unexpectedly before completion (no response.completed marker received) — the connection likely dropped mid-response")
-	}
-
-	resp.Text = textBuf
-	resp.ToolCalls = pendingTools
-	// Build the persisted assistant message here (same shape parseOpenAIStream
-	// uses) — thinking content rides the reasoningBuf, and the LAST reasoning
-	// item's id + encrypted_content ride ThinkingPart.{OpenAIItemID,Signature}
-	// (harness's own replay-token fields): the Codex backend verifies that
-	// opaque payload ON the id it was issued for, so both must round-trip
-	// exactly as received.
-	resp.Message = types.NewAssistantToolCallMessageWithOpenAIReplay(textBuf, reasoningBuf, lastReasoningID, lastReasoningEncContent, resp.ToolCalls)
-	emit(types.StreamEvent{
-		Type: types.StreamUsage, InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, CacheRead: resp.Usage.CacheRead,
-	})
-	emit(types.StreamEvent{Type: types.StreamDone})
-	return resp, nil
 }
 
 // ── Models ───────────────────────────────────────────────────────────────
