@@ -62,6 +62,7 @@ Response 200 fields:
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `active_model` | string | no |  |
+| `safety_identifier` | string | no | The stored end-user id sent (as safety_identifier) to providers whose API has the field: meta, openai, and custom openai-responses providers; some providers (Meta) can require it per account. At most 64 printable ASCII characters, no spaces (else 422); PATCH with "" clears it. Omitted when none is stored. HARNESS_SAFETY_IDENTIFIER, and an agent's own value (SDK), win over it at request time. Harness never generates one. |
 | `thinking_level` | string | no | One of: `off`, `low`, `medium`, `high`, `xhigh`, `max`. |
 
 ### `PATCH /api/settings`
@@ -75,6 +76,7 @@ Content type: `application/json`.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `active_model` | string | no |  |
+| `safety_identifier` | string | no | The stored end-user id sent (as safety_identifier) to providers whose API has the field: meta, openai, and custom openai-responses providers; some providers (Meta) can require it per account. At most 64 printable ASCII characters, no spaces (else 422); PATCH with "" clears it. Omitted when none is stored. HARNESS_SAFETY_IDENTIFIER, and an agent's own value (SDK), win over it at request time. Harness never generates one. |
 | `thinking_level` | string | no | One of: `off`, `low`, `medium`, `high`, `xhigh`, `max`. |
 
 Responses:
@@ -88,6 +90,7 @@ Response 200 fields:
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `active_model` | string | no |  |
+| `safety_identifier` | string | no | The stored end-user id sent (as safety_identifier) to providers whose API has the field: meta, openai, and custom openai-responses providers; some providers (Meta) can require it per account. At most 64 printable ASCII characters, no spaces (else 422); PATCH with "" clears it. Omitted when none is stored. HARNESS_SAFETY_IDENTIFIER, and an agent's own value (SDK), win over it at request time. Harness never generates one. |
 | `thinking_level` | string | no | One of: `off`, `low`, `medium`, `high`, `xhigh`, `max`. |
 
 ### `GET /api/settings/mcp`
@@ -193,10 +196,10 @@ Content type: `application/json`.
 | `disabled` | boolean | no | Enabled by default; set true to skip loading this provider |
 | `display` | string | no | Human-friendly display name; defaults to the provider name (the map key) when omitted |
 | `headers` | object | no | Extra HTTP headers sent on every request |
-| `models_url` | string | no | Models listing URL; defaults to "<url>/models" (openai) or "<url>/v1/models" (anthropic) when omitted |
+| `models_url` | string | no | Models listing URL; defaults to "<url>/models" (openai, openai-responses) or "<url>/v1/models" (anthropic) when omitted |
 | `reasoning_split` | boolean | no | type openai only (rejected for anthropic): send "reasoning_split": true on every request — needed for MiniMax-compatible backends to separate thinking from the answer. The provider proxy adds it too. |
-| `type` | string | yes | API dialect: openai (Chat Completions) or anthropic (Messages — Anthropic itself, a gateway, or another harness instance's provider proxy, e.g. url http://host:8080/api/providers/claude-oauth/proxy to share that instance's subscription) One of: `openai`, `anthropic`. |
-| `url` | string | yes | openai: base URL for chat completions (including any /v1). anthropic: the API root WITHOUT /v1 — /v1/messages and /v1/models are appended |
+| `type` | string | yes | API dialect: openai (Chat Completions), anthropic (Messages — Anthropic itself, a gateway, or another harness instance's provider proxy, e.g. url http://host:8080/api/providers/claude-oauth/proxy to share that instance's subscription) or openai-responses (the OpenAI Responses API — e.g. url http://host:8080/api/providers/codex-oauth/proxy to share that instance's ChatGPT subscription; a thinking level is sent as it is, off sends none) One of: `openai`, `anthropic`, `openai-responses`. |
+| `url` | string | yes | openai and openai-responses: the base URL including any /v1 (/chat/completions or /responses, and /models, are appended). anthropic: the API root WITHOUT /v1 — /v1/messages and /v1/models are appended |
 
 Responses:
 
@@ -212,10 +215,10 @@ Response 200 fields:
 | `disabled` | boolean | no | Enabled by default; set true to skip loading this provider |
 | `display` | string | no | Human-friendly display name; defaults to the provider name (the map key) when omitted |
 | `headers` | object | no | Extra HTTP headers sent on every request |
-| `models_url` | string | no | Models listing URL; defaults to "<url>/models" (openai) or "<url>/v1/models" (anthropic) when omitted |
+| `models_url` | string | no | Models listing URL; defaults to "<url>/models" (openai, openai-responses) or "<url>/v1/models" (anthropic) when omitted |
 | `reasoning_split` | boolean | no | type openai only (rejected for anthropic): send "reasoning_split": true on every request — needed for MiniMax-compatible backends to separate thinking from the answer. The provider proxy adds it too. |
-| `type` | string | yes | API dialect: openai (Chat Completions) or anthropic (Messages — Anthropic itself, a gateway, or another harness instance's provider proxy, e.g. url http://host:8080/api/providers/claude-oauth/proxy to share that instance's subscription) One of: `openai`, `anthropic`. |
-| `url` | string | yes | openai: base URL for chat completions (including any /v1). anthropic: the API root WITHOUT /v1 — /v1/messages and /v1/models are appended |
+| `type` | string | yes | API dialect: openai (Chat Completions), anthropic (Messages — Anthropic itself, a gateway, or another harness instance's provider proxy, e.g. url http://host:8080/api/providers/claude-oauth/proxy to share that instance's subscription) or openai-responses (the OpenAI Responses API — e.g. url http://host:8080/api/providers/codex-oauth/proxy to share that instance's ChatGPT subscription; a thinking level is sent as it is, off sends none) One of: `openai`, `anthropic`, `openai-responses`. |
+| `url` | string | yes | openai and openai-responses: the base URL including any /v1 (/chat/completions or /responses, and /models, are appended). anthropic: the API root WITHOUT /v1 — /v1/messages and /v1/models are appended |
 
 ### `DELETE /api/settings/provider/{name}`
 

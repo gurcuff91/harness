@@ -262,15 +262,23 @@ off for any other backend.
 See `internal/providers/custom_openai.go`,
 `docs/plans/2026-09-21-custom-providers-design.md` (including its
 Addendum section for the programmatic path) and
-`internal/providers/custom_anthropic.go`. Two types are supported, either way:
-`type: "openai"` (Chat Completions) and `type: "anthropic"` (Messages, the same
-shape — `harness provider add --type anthropic`, `admin.RegisterAnthropic`).
-An anthropic custom provider pointed at another harness instance's
-`/api/providers/claude-oauth/proxy` shares that instance's subscription: it sends
-PLAIN Messages requests and never applies the Claude Code identity / tool
-mapping itself — the proxy does, once. `type: "openai-responses"` (to share
-codex-oauth the same way) is NOT supported yet: see the TODO in
-`internal/providers/registry.go`'s `buildCustomProviders`.
+`internal/providers/custom_anthropic.go`. Three types are supported, either way:
+`type: "openai"` (Chat Completions), `type: "anthropic"` (Messages, the same
+shape — `harness provider add --type anthropic`, `admin.RegisterAnthropic`) and
+`type: "openai-responses"` (the Responses API — `--type openai-responses`,
+`admin.RegisterResponses`, `internal/providers/custom_responses.go`, on the
+shared dialect `llm/openai_responses.go`; a thinking level is sent as it is,
+`off` sends no reasoning object). An anthropic custom provider pointed at another
+harness instance's `/api/providers/claude-oauth/proxy` shares that instance's
+subscription: it sends PLAIN Messages requests and never applies the Claude Code
+identity / tool mapping itself — the proxy does, once. An openai-responses one
+pointed at `/api/providers/codex-oauth/proxy` shares a ChatGPT subscription the
+same way (verified live, v0.146.0). For that, codex-oauth's proxy answers
+`GET /models` and `GET /models/:id` ITSELF in the standard OpenAI shape
+(`Upstream.Local`, `CodexOAuth.localModels`): Codex's native route needs
+`client_version`, answers its own `{"models":[{slug, visibility…}]}` catalog and
+has no per-model route, so no OpenAI client could read it. Only the `list`-visible
+models are offered, as the provider itself does.
 
 1. Create `providers/<name>.go`
 2. Implement the `providers.Provider` interface
@@ -279,34 +287,14 @@ codex-oauth the same way) is NOT supported yet: see the TODO in
 5. Add credential handling (`config/credentials.go` is the store; api-key providers use `resolveAPIKey`)
 6. For an API-key provider, `RunConnect` (`internal/cli/commands.go`) already handles it generically via the credential type — no new code needed there. For OAuth, add an `OauthFlow` implementation in `internal/oauthflow/<provider>.go` (one file implementing `Start() (authURL, verifierCode string, err error)` / `Exchange(code, verifierCode string) (*types.Credentials, error)` — see `claude.go`/`codex.go`) plus a `case` in `oauthflow.For`. This flow is driven ENTIRELY by `server/oauth.go`'s `POST /api/oauth/{provider}` handler — the CLI and TUI never call `oauthflow` directly, they call `client.Client`'s `StartOAuth`/`ExchangeOAuth`, which hit that endpoint. The server holds no state between the two calls; the PKCE verifier travels through the caller.
 
-### Pending: `openai-responses` custom providers
+### The safety identifier is general (`safety_identifier`, v0.146.0)
 
-Custom providers cover `openai` and `anthropic`. Sharing **codex-oauth** between
-harness instances needs a third type, `"openai-responses"` (a `CustomResponses`
-provider reusing the Codex request translation and stream parser, plus a case in
-`buildCustomProviders`, `customProviderTypes`, the CLI `--type` enum, the OpenAPI
-enum and a `RegisterResponses`). Deferred on purpose — see the
-`TODO(openai-responses)` markers in `internal/providers/registry.go` and
-`internal/config/settings.go`. The proxy side already serves that dialect.
+Design: `docs/plans/2026-12-27-openai-responses-custom-and-safety-identifier-design.md`. An opaque, stable id of the END USER a provider may require (Meta can make it mandatory per team: 400 without it). **Harness never generates one.** Rules that are easy to break:
 
-### The OpenAI Responses dialect is shared (`internal/providers/llm/openai_responses.go`, v0.145.0)
-
-The third dialect next to `llm/openai.go` (Chat Completions) and `llm/anthropic.go` (Messages): the request body, the input translation (encrypted reasoning replayed only with its id and `summary: []`), and the `response.*` parser. A provider adds only what is its own through `llm.ResponsesRequest` (`ProviderName`, `PromptCacheKey`, `Reasoning func(level, model)`) and `llm.DoResponsesStream(ctx, client, url, headers, req, cb)`. Used by `codex-oauth` (which keeps OAuth, its identity headers, catalog, quota and the 401 "re-authenticate" wrapping) and `meta`. **A provider of this dialect never imports another one's code.** Rules that are easy to break:
-
-- **`input_tokens` INCLUDES the cached tokens** (measured: Codex 3619 in / 3616 cached, Meta 6024 / 6004): the parser reports fresh = input − cached − written, each clamped. Before v0.145.0 Codex counted the cached ones twice.
-- **`response.incomplete` is terminal** (the output budget ran out; measured on Meta, all of it can go to reasoning) and the **`error` event** is the provider's error, not a dropped stream; a stream that closes with no terminal event still is.
-- **The encrypted reasoning is kept even with no readable summary** (a thinking part with `Signature` + `OpenAIItemID` and no `Content`): before, it was kept only when summary text had streamed, so on most turns it was never replayed. ACP's replay skips a thinking part with no text.
-- `max_output_tokens` is never sent (Codex's backend rejects it). `tool_choice` is always `"auto"` (Meta 400s on anything else).
-- Golden tests (`internal/providers/codex_golden_test.go`, `testdata/responses/`) pin Codex's request bytes and stream results, and the parser runs on Meta's REAL captured streams; `HARNESS_UPDATE_GOLDEN=1` rewrites them — only for an intended change, reviewed as a diff.
-
-### Meta Model API (`internal/providers/meta.go`, v0.145.0) — measured, not assumed
-
-Design: `docs/plans/2026-12-26-meta-provider-design.md`. `meta/<model>` (no default model), key `harness connect meta` or **`META_MODEL_API_KEY`** (provider-prefixed by the owner's decision; Meta's own docs say `MODEL_API_KEY`, which is NOT read). Measured live (2026-12-26):
-
-- **API key only, pay-as-you-go.** A Muse Code subscription's credential is "for use with Muse Code only"; the browser sign-in is undocumented — there is no `meta-oauth`.
-- **`GET /v1/models` needs the key** (401 otherwise), so it validates a key for free; it returns ids only. Chat models are kept by prefix (`muse-wonder-`, `muse-spark-`, `muse-ember-`: 6 of 12 ids); limits and prices come from `metaModels` (source `registry`), and an unknown id of a known family takes its family's newest row (source `inferred`).
-- **These models always reason** (`effort: none` is a 400): harness's `off` is sent as `minimal`, an effort is ALWAYS sent (omitted, Wonder and Ember run at `max`), `max` is sent only where the model takes it (`EffortLevels["max"]`; spark-1.2/1.1 get `xhigh`), and `reasoning.summary: "auto"` (Spark sends a summary; Ember never did).
-- **Codex's request shape works unchanged**: the docs' "`phase: commentary` required" and strict ordering of reasoning items were NOT enforced. Cache writes are free; `prompt_cache_key` is one stable `harness` (Meta asks for one per application). No quota endpoint (only `x-ratelimit-*` headers): no `/info` quota.
+- **Three layers, the explicit one wins, resolved at REQUEST time** (`Agent.safetyIdentifier`): `AgentOptions.SafetyIdentifier` / `harness.AgentWithSafetyIdentifier` > `HARNESS_SAFETY_IDENTIFIER` > the stored setting (`core/safety_identifier`; `harness settings set safety_identifier <v>`, `""` clears it — the entry is DELETED —, `admin.Settings.SetSafetyIdentifier`, `PATCH /api/settings`, RPC `admin/settings/set_safety_identifier`). **No provider-specific variable** (owner's decision: the general one wins over any particular one; there is no `META_SAFETY_IDENTIFIER`).
+- **Validated** (`config.ValidateSafetyIdentifier`: ≤ 64 printable ASCII, no spaces). Setting it invalid is an error (HTTP 422 / RPC unprocessable); an invalid SDK value or env var is IGNORED (as if unset), never sent — a provider would 400 mid-session.
+- **Carried in `types.Request.SafetyIdentifier`** by all three request builders (turn, progress summary, compaction), never persisted; sub-agents and the Fetch summarizer inherit the parent's SDK value.
+- **Sent only by providers that opt in** (`OpenAIRequest.SendSafetyIdentifier`, `ResponsesRequest.SendSafetyIdentifier`): `meta`, `openai` and custom `openai-responses`. Never by codex-oauth, custom `openai` gateways or the rest: an endpoint that does not know the field could 400 on it.
 
 ### Synthetic (`internal/providers/synthetic.go`) — an OpenAI-dialect provider measured, not assumed
 

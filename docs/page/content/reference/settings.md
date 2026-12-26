@@ -64,7 +64,7 @@ The file is a JSON object of namespaces, each holding keys:
 
 | Namespace | Content |
 |---|---|
-| `core` | `active_model` (`provider/model`) and `thinking_level` (`off`, `low`, `medium`, `high`, `xhigh`, `max`). Set with `harness settings set` or the `/model` and `/thinking` commands. |
+| `core` | `active_model` (`provider/model`), `thinking_level` (`off`, `low`, `medium`, `high`, `xhigh`, `max`) and, when set, `safety_identifier` (the end-user id some providers require). Set with `harness settings set` or the `/model` and `/thinking` commands. |
 | `mcp` | MCP servers, keyed by server name. |
 | `provider` | Custom providers, keyed by provider name. |
 | `schedules` | Cron-scheduled prompts. Each entry carries `owner` (session id), `slug`, `cron`, `prompt`, `runs`, `last_run` and, when created from a channel conversation, `origin`. Keys are opaque hashes. |

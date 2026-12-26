@@ -452,6 +452,21 @@ Registers an OpenAI Chat Completions-compatible provider for this process (authe
 
 **Result:** none.
 
+#### `admin/providers/register_responses`
+
+Registers an OpenAI Responses-compatible provider for this process (url including any /v1; /responses and /models are appended).
+
+**Params (`AdminProvidersRegisterResponsesParams`):**
+
+| Field | Type | Description |
+|---|---|---|
+| `display` | string (optional) |  |
+| `headers` | map of string (optional) |  |
+| `name` | string |  |
+| `url` | string |  |
+
+**Result:** none.
+
 #### `admin/providers/reload_custom`
 
 Applies the settings' custom providers live. Names clashing with programmatic providers are skipped and reported, not an error.
@@ -634,6 +649,7 @@ Returns the global defaults (active model and thinking level).
 | Field | Type | Description |
 |---|---|---|
 | `active_model` | string |  |
+| `safety_identifier` | string (optional) |  |
 | `thinking_level` | string |  |
 
 #### `admin/settings/set_active_model`
@@ -651,6 +667,25 @@ Stores the default "provider/model" and returns the settings. Does not touch ope
 | Field | Type | Description |
 |---|---|---|
 | `active_model` | string |  |
+| `safety_identifier` | string (optional) |  |
+| `thinking_level` | string |  |
+
+#### `admin/settings/set_safety_identifier`
+
+Stores the end-user id sent to providers whose API has a safety_identifier field ("" clears it; at most 64 printable ASCII characters, no spaces) and returns the settings. HARNESS_SAFETY_IDENTIFIER and an agent's own value win over it.
+
+**Params (`AdminSettingsSetSafetyIdentifierParams`):**
+
+| Field | Type | Description |
+|---|---|---|
+| `safety_identifier` | string |  |
+
+**Result (`SettingsValues`):**
+
+| Field | Type | Description |
+|---|---|---|
+| `active_model` | string |  |
+| `safety_identifier` | string (optional) |  |
 | `thinking_level` | string |  |
 
 #### `admin/settings/set_thinking_level`
@@ -668,6 +703,7 @@ Stores the default thinking level (off|low|medium|high|xhigh|max) and returns th
 | Field | Type | Description |
 |---|---|---|
 | `active_model` | string |  |
+| `safety_identifier` | string (optional) |  |
 | `thinking_level` | string |  |
 
 ### Agent

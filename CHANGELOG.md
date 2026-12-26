@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.146.0] - 2026-12-27
+
+### Added — custom providers of type `openai-responses`, and sharing a ChatGPT subscription
+- **The third custom type:** `harness provider add <name> --type openai-responses --url …` (Go: `harness.NewResponsesProvider` / `admin.RegisterResponses`; RPC: `admin/providers/register_responses`). Use it for any endpoint that speaks the OpenAI Responses API: OpenAI itself, a gateway, or another harness instance's `codex-oauth` proxy.
+- **How it behaves:**
+  - It keeps the model's encrypted reasoning across tool calls (the shared dialect of v0.145.0).
+  - Like the other custom types, it authenticates only with the headers you configure and lists models from the standard `GET <url>/models`.
+  - A thinking level is sent as it is; `off` sends none, so the endpoint uses its own default.
+- **Sharing a ChatGPT (Codex) subscription between instances:** instance B runs `harness provider add shared-codex --type openai-responses --url http://A:8080/api/providers/codex-oauth/proxy`.
+- **Verified live with the real binary:** B (with a home of its own, holding no credentials) listed A's models and fixed a failing Go test through A's subscription.
+
+### Changed — `codex-oauth`'s proxy serves `GET /models` in the standard OpenAI shape
+- **Why:** Codex's own route needs `client_version` (a 400 without it), answers its own catalog shape `{"models":[{slug, visibility…}]}`, and has no per-model route, so no OpenAI client (another instance, the official SDKs' `models.list()`) could read it.
+- **Now:** the proxy answers `GET /models` and `GET /models/{id}` itself, as `{"object":"list","data":[{"id","object":"model",…}]}` with only the models Codex lists for its picker. A hidden or unknown model is a 404.
+- **Impact:** a call to that route through the proxy used to get a 400, so nothing that worked changes.
+
+### Added — `safety_identifier`, general to harness
+- **What it is:** an opaque, stable id of the end user, which a provider can require per account (Meta answers 400 without it once a team requires it).
+- **Where it is sent:** as `safety_identifier`, by the providers whose API has the field: `meta`, `openai`, and custom `openai-responses`. No other provider sends it, so an endpoint that does not know the field never receives it.
+- **Three ways to set it; the explicit one wins:**
+  - SDK: `harness.AgentWithSafetyIdentifier("…")` / `AgentOptions.SafetyIdentifier`. Sub-agents and the Fetch summarizer inherit it.
+  - Environment: `HARNESS_SAFETY_IDENTIFIER`.
+  - Stored setting: `harness settings set safety_identifier …` (`""` clears it), `admin.Settings.SetSafetyIdentifier`, `PATCH /api/settings`, or RPC `admin/settings/set_safety_identifier`.
+- **Resolved at request time:** a changed setting reaches running sessions at their next request.
+- **Validation:** at most 64 printable ASCII characters, no spaces. Setting an invalid value is an error (422); an invalid environment or SDK value is ignored rather than sent.
+- **Never generated:** unset means nothing is sent, as before.
+
 ## [0.145.0] - 2026-12-26
 
 ### Added — `meta`: Meta Model API (Muse Wonder, Spark and Ember)

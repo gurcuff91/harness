@@ -145,12 +145,16 @@ Deletes a session and its log.
 harness settings set <key> <value>
 ```
 
-Sets a core setting. `<key>` is `model` (stored as `active_model`, value `provider/model`) or `thinking` (stored as `thinking_level`, one of `off`, `low`, `medium`, `high`, `xhigh`, `max`).
+Sets a core setting. `<key>` is `model` (stored as `active_model`, value `provider/model`), `thinking` (stored as `thinking_level`, one of `off`, `low`, `medium`, `high`, `xhigh`, `max`) or `safety_identifier`.
 
 ```bash
 $ harness settings set model anthropic/claude-sonnet-4-20250514
 $ harness settings set thinking medium
+$ harness settings set safety_identifier a1b2c3d4
+$ harness settings set safety_identifier ""        # clears it
 ```
+
+`safety_identifier` is an opaque, stable id of the end user, sent as `safety_identifier` to the providers whose API has the field (`meta`, `openai`, and custom `openai-responses` providers). Some providers can require it for an account (Meta answers 400 without it). At most 64 printable ASCII characters, no spaces. Harness never generates one: nothing is sent unless it is set. `HARNESS_SAFETY_IDENTIFIER` wins over the stored value, and an embedder's own value (`harness.AgentWithSafetyIdentifier`) wins over both.
 
 ## mcp
 
@@ -198,7 +202,7 @@ Flags of `provider add`:
 | Flag | Description |
 |---|---|
 | `--url=<url>` | Required. Base URL. For `openai`: the chat completions base including `/v1`. For `anthropic`: the API root without `/v1`. |
-| `--type=<dialect>` | `openai` (default) or `anthropic`. |
+| `--type=<dialect>` | `openai` (default), `anthropic` or `openai-responses`. |
 | `--models-url=<url>` | Models listing URL (default `<url>/models`, or `<url>/v1/models` for `anthropic`). |
 | `--header=<KEY:VAL>` | HTTP header sent on every request (repeatable). Put any authentication here. |
 | `--display=<name>` | Display name (default: the provider name). |
@@ -275,6 +279,7 @@ harness version
 | `MINIMAX_API_KEY` | API key for `minimax`. |
 | `SYNTHETIC_API_KEY` | API key for `synthetic`. |
 | `META_MODEL_API_KEY` | API key for `meta` (Meta Model API). |
+| `HARNESS_SAFETY_IDENTIFIER` | End-user id sent as `safety_identifier` to the providers that take it (wins over the stored setting). |
 | `OPENCODE_GO_API_KEY` | API key for `opencode-go`. |
 | `OLLAMA_CLOUD_API_KEY` | API key for `ollama-cloud`. |
 | `OLLAMA_URL` | Base URL of the local Ollama server (default `http://localhost:11434`). |
