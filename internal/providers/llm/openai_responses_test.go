@@ -62,8 +62,8 @@ func TestResponsesBodyMandatoryWireFields(t *testing.T) {
 	if out.Store {
 		t.Error("store must always be false — the backend rejects store:true outright")
 	}
-	if len(out.Include) != 1 || out.Include[0] != "reasoning.encrypted_content" {
-		t.Errorf("include = %v, want exactly [reasoning.encrypted_content]", out.Include)
+	if len(out.Include) != 0 {
+		t.Errorf("include = %v, want none: harness does not replay encrypted reasoning", out.Include)
 	}
 	if out.PromptCacheKey != "sess" {
 		t.Errorf("prompt_cache_key = %q, want the stable session id (server-side prompt-cache routing)", out.PromptCacheKey)
@@ -366,90 +366,27 @@ func TestParseResponsesStreamResponseFailedIsAnError(t *testing.T) {
 	}
 }
 
-// TestResponsesInputReasoningReplayRequiresEncryptedContent is the
-// regression test for the 400 Gus hit live ("Unknown parameter:
-// 'input[0].summary'") on gpt-5.6-luna: replaying a synthetic reasoning
-// item (summary:[] with no real encrypted_content) is rejected — the backend
-// VERIFIES the opaque encrypted_content it issued, so the only valid replay
-// carries the genuine payload (round-tripped in ThinkingPart.Signature by
-// parseCodexStream). No token → the reasoning item is dropped entirely.
-func TestResponsesInputReasoningReplayRequiresEncryptedContent(t *testing.T) {
-	withToken := &types.Message{
-		Role: types.RoleAssistant,
-		Parts: []types.ContentPart{
-			{Thinking: &types.ThinkingPart{
-				Content:      "internal reasoning",
-				Signature:    "real-opaque-encrypted-payload",
-				OpenAIItemID: "rs_original_item_id",
-			}},
-			{Text: "answer"},
-		},
-	}
-	// Half-pair (encrypted content but NO item id) is ALSO invalid — the
-	// backend verifies the payload against the id it was issued for
-	// ("Encrypted content item_id did not match the target item id").
-	halfPair := &types.Message{
-		Role: types.RoleAssistant,
-		Parts: []types.ContentPart{
-			{Thinking: &types.ThinkingPart{Content: "internal reasoning", Signature: "real-opaque-encrypted-payload"}},
-			{Text: "answer"},
-		},
-	}
-	withoutToken := &types.Message{
-		Role: types.RoleAssistant,
-		Parts: []types.ContentPart{
-			{Thinking: &types.ThinkingPart{Content: "internal reasoning"}},
-			{Text: "answer"},
-		},
-	}
-
-	// With a real token: the reasoning item IS replayed, carrying the opaque
-	// payload and summary:[]. Assertions run on the WIRE JSON (the level
-	// where the fat-struct bug lived: a plain `summary` field without
-	// omitempty serialized "summary":null into EVERY input item — message
-	// items included — which the backend rejects as unknown_parameter).
-	input, err := buildResponsesInput([]types.Message{*withToken})
+// Encrypted reasoning is never replayed (owner's decision, v0.147.2): a
+// payload is bound to the account and backend that issued it, so after a
+// mid-session model switch it 400'd ("was not issued to this caller",
+// "could not be verified"). A thinking part that an older harness stored with
+// its payload and item id is ignored, and no item of type reasoning is sent.
+func TestResponsesInputNeverReplaysReasoning(t *testing.T) {
+	stored := types.Message{Role: types.RoleAssistant, Parts: []types.ContentPart{
+		{Thinking: &types.ThinkingPart{Content: "thoughts", Signature: "ENC", OpenAIItemID: "rs_1"}},
+		{Text: "answer"},
+	}}
+	body, err := ResponsesBody(&ResponsesRequest{Request: &types.Request{Model: "m", Messages: []types.Message{types.NewUserTextMessage("q"), stored, types.NewUserTextMessage("again")}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	wire, err := json.Marshal(input)
-	if err != nil {
-		t.Fatal(err)
+	for _, bad := range []string{`"reasoning"`, "ENC", "rs_1", "summary", "encrypted_content", "thoughts"} {
+		if strings.Contains(string(body), bad) {
+			t.Errorf("the body carries %q: %s", bad, body)
+		}
 	}
-	wireStr := string(wire)
-	if !strings.Contains(wireStr, `"encrypted_content":"real-opaque-encrypted-payload"`) {
-		t.Errorf("wire missing the round-tripped encrypted_content: %s", wireStr)
-	}
-	if !strings.Contains(wireStr, `"id":"rs_original_item_id"`) {
-		t.Errorf("wire missing the ORIGINAL backend-issued item id (the payload is bound to it): %s", wireStr)
-	}
-	if !strings.Contains(wireStr, `"summary":[]`) {
-		t.Errorf("wire missing summary:[] on the reasoning item (400 missing_required_parameter without it): %s", wireStr)
-	}
-
-	// Without a token: NO reasoning item at all, AND no summary key anywhere
-	// in the wire (a plain message item must never carry it).
-	input2, err := buildResponsesInput([]types.Message{*withoutToken})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wire2, _ := json.Marshal(input2)
-	if strings.Contains(string(wire2), "reasoning") {
-		t.Errorf("synthetic reasoning item replayed without encrypted_content — the exact live-400 shape: %s", wire2)
-	}
-	if strings.Contains(string(wire2), "summary") {
-		t.Errorf("summary leaked into non-reasoning items (fat-struct bug): %s", wire2)
-	}
-
-	// Half-pair (encrypted content WITHOUT its item id): also dropped — the
-	// backend binds the payload to the id, so a half-pair can never verify.
-	input3, err := buildResponsesInput([]types.Message{*halfPair})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wire3, _ := json.Marshal(input3)
-	if strings.Contains(string(wire3), "reasoning") {
-		t.Errorf("reasoning item replayed without its item id — the backend binds encrypted_content to that id: %s", wire3)
+	if !strings.Contains(string(body), `"answer"`) {
+		t.Errorf("the assistant's text was lost: %s", body)
 	}
 }
 
@@ -548,13 +485,11 @@ func TestResponsesErrorEventIsAnError(t *testing.T) {
 	}
 }
 
-// The encrypted reasoning is kept even when no readable summary came with it
-// (Meta's Ember never sends one; Codex sends none unless asked): the payload
-// and its id ARE the point of this dialect — they are what the next request
-// replays. Before, the message kept a thinking part only when summary text had
-// streamed, so on those turns the reasoning was silently never replayed.
-func TestEncryptedReasoningIsKeptWithoutASummary(t *testing.T) {
+// An encrypted payload that a backend sends anyway is not stored: nothing
+// would replay it. A readable summary is still kept as the thinking text.
+func TestEncryptedReasoningIsNotStored(t *testing.T) {
 	sse := `data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_a:rs_b","encrypted_content":"ENC","summary":[]}}` + "\n\n" +
+		`data: {"type":"response.reasoning_summary_text.delta","delta":"planning"}` + "\n\n" +
 		`data: {"type":"response.output_text.delta","delta":"hi"}` + "\n\n" +
 		`data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}` + "\n\n"
 	resp, err := parseResponsesStream(t.Context(), strings.NewReader(sse), "meta", nil)
@@ -567,15 +502,7 @@ func TestEncryptedReasoningIsKeptWithoutASummary(t *testing.T) {
 			th = p.Thinking
 		}
 	}
-	if th == nil || th.Signature != "ENC" || th.OpenAIItemID != "rs_a:rs_b" || th.Content != "" {
-		t.Fatalf("thinking part = %+v, want the payload and its id with no content", th)
-	}
-	// and the next request replays it
-	body, err := ResponsesBody(&ResponsesRequest{Request: &types.Request{Model: "m", Messages: []types.Message{types.NewUserTextMessage("q"), resp.Message}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(body), `"type":"reasoning","id":"rs_a:rs_b","encrypted_content":"ENC","summary":[]`) {
-		t.Errorf("the reasoning was not replayed: %s", body)
+	if th == nil || th.Content != "planning" || th.Signature != "" || th.OpenAIItemID != "" {
+		t.Fatalf("thinking part = %+v, want only the summary text", th)
 	}
 }

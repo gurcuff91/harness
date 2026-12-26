@@ -380,7 +380,8 @@ func translateMessageOAuth(msg types.Message) []json.RawMessage {
 			case p.Thinking != nil:
 				// Only redacted thinking (signature, zero token cost).
 				// Non-redacted dropped — unbounded token growth otherwise.
-				if p.Thinking.Signature != "" && p.Thinking.Content == "" {
+				// (OpenAIItemID set = a Responses backend's payload, not ours.)
+				if p.Thinking.Signature != "" && p.Thinking.Content == "" && p.Thinking.OpenAIItemID == "" {
 					content = append(content, map[string]any{
 						"type": "redacted_thinking",
 						"data": p.Thinking.Signature,

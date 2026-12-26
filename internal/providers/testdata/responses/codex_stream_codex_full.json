@@ -144,9 +144,7 @@
       "parts": [
         {
           "thinking": {
-            "content": "Planning the call.",
-            "signature": "ENC-C1",
-            "openai_item_id": "rs_c1"
+            "content": "Planning the call."
           }
         },
         {

@@ -452,7 +452,12 @@ func TranslateMessageToAnthropic(msg types.Message) []json.RawMessage {
 	case types.RoleAssistant:
 		var content []map[string]any
 		for _, p := range msg.Parts {
-			if p.Thinking != nil {
+			if p.Thinking != nil && p.Thinking.OpenAIItemID != "" {
+				// Reasoning a Responses backend issued (sessions stored before
+				// v0.147.2 hold its encrypted payload in Signature): not
+				// Anthropic's, its signature would be refused. Left out.
+				continue
+			} else if p.Thinking != nil {
 				block := map[string]any{"type": "thinking", "thinking": p.Thinking.Content}
 				if p.Thinking.Signature != "" {
 					block["signature"] = p.Thinking.Signature

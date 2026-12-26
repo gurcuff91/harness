@@ -27,15 +27,7 @@
     "text": "",
     "message": {
       "role": "assistant",
-      "parts": [
-        {
-          "thinking": {
-            "content": "",
-            "signature": "Q-PaDgFLN4MN-jBShdBm2xZLv9ZeGqwwfL4IEoTLUdui-mzFuoxk7UBIOj1Zc-k5BZDPNCSXIjXybkAkymuUHxZvAd9P_ajRMpFknSlxQNmd4ytlZYYFFAqVgg1ZPotpfEI6RhYPa9CBL7HrTBGQFackAicHFP9OnlMy1Dnd--IU1LENdVjzXV1GrAKagHCPdgzld4WbwPA-00vimAXHmc_rL4VZU4eeaWS5pakUevnjv2GuqCBxCPUmUw8tCk4-RbF89WE2EaVwd8lDeR_zKuDAWWJI_SOcpZ0QaeOe_5CsZlmyChtuNDTjJCKjPh32pR2Sa0oRHIDcm1qrN6tEP5qdXdtvvZh56mpua-yFCXMYHE25YWeFf7Z24YY0fOp4cs7AhklbM2WCFPjVezteKY8xYp9Zq9YUZkoRhM6BThmmME2VE2N2MVi00OQeVPPUFNiJtcf_zCG0ZUqsvDrCu55X-__ylyx7ezyriPn0Tlz6AaVj_3-B8Tr3Cai3nq_52WCVGfkg8GpmqjKojtw3r-6xJwfQfMq9j_kQE-fBKEi1k3hqc-bZ6E5efEvzbr9wfbis2IhQk0x84K2pB2T7xE_-CDFpU2StnjBd4FsMJh_kzbLJM8b1nMET2MM4tLsggJ2MYE555fezHYSBWOQ_H0pO2D43dinp4MdCgqQ0SuJbNKZ7CqYbW7O9mj0f0Zxa_DyVH_u_Kj5KlI357MWX65JA9z8mmMrOMQRTu-dzKRE3m618tY41jbkjEtFa9WlkOwuHIfkUtfFbEylcqZZeV8zPzFFHW9YNLxGeorskJDyPjBWpFyumb4ZcBdgSxJadQKGozidyrLyStoatZ__tkahHEW1Ye0E4-IREa55DpSjTEjTKfLWbAXq0gYrAaxpugW5PHJKOLvlB_3Zylp6_-DomUBjpbhWsGMinJZlaZOQIShf6Vv5uft5K9Jx19WzSQuL_H4O6CdcveoY0qdPZ7dJXa2GboGH8MYGQq0zREBs7raUpzV6568REoOdSyuzSfjiYeHwvwsKXFxmS4MZrSfCOoK5yhxM-UPIRd0KHh8vyzG7nAo708qNKYW8JD4ly7wSvgkfj4kPI63f2N0TodqYR8UUQjkopGrMkx0HdxunaQd5BZR2ji8vKZy-oP3q4TX8bR68wL8ZgFMuTtVwRsBYisB_Qnbkf6rotP8Np30suJo-xiAt6LSc9rOxbYZIlLEx7qhaVyRVs0mkOjL3CPRzTvf-jIVbi3ReAYRHGbilXw2SNoPE6fqHSqn39wCX48gy8Tysv0ffYIUTG8Wr2cpBo-MzX8tLTq2JUwxAhZcGJtv72jTQG_2j47dIAkb02m091wgvPWbDgDMrIS_uVP-lxLYe0iZC65taAGZIVVZMXN0mGHELBizJTVm_Mhwyc2ukOZ0mf3zdwq65kug",
-            "openai_item_id": "rs_6b2fe9d4e37227c8b88f4dbf:rs_01a2b329641271bb8d3944e30e04fd46"
-          }
-        }
-      ]
+      "parts": []
     },
     "usage": {
       "input_tokens": 12,

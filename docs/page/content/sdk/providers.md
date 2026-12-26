@@ -9,7 +9,7 @@ A custom provider is an endpoint speaking one of three dialects that Harness use
 
 - `openai`: OpenAI Chat Completions (a proxy, gateway or self-hosted server)
 - `anthropic`: Anthropic Messages (Anthropic itself, a gateway, or another Harness instance's provider proxy)
-- `openai-responses`: the OpenAI Responses API (OpenAI itself, a gateway, or another Harness instance's `codex-oauth` proxy). It keeps the model's encrypted reasoning across tool calls. A thinking level is sent as it is; `off` sends none, so the endpoint uses its own default.
+- `openai-responses`: the OpenAI Responses API (OpenAI itself, a gateway, or another Harness instance's `codex-oauth` proxy). A thinking level is sent as it is; `off` sends none, so the endpoint uses its own default.
 
 A custom provider has **no credential of its own**. `harness connect` is rejected for it and it is always reported active. Any authentication is carried as static request headers (`Authorization: Bearer ...`, `X-Api-Key: ...`, or several), sent on every request including model discovery.
 

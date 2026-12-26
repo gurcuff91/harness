@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.147.2] - 2026-12-26
+
+### Fixed — switching model mid-session no longer fails with "encrypted_content was not issued to this caller"
+- **The bug:** after a model switch inside one session, the next request was a 400.
+  - `meta-oauth` → `meta`: `reasoning encrypted_content was not issued to this caller`.
+  - `meta` → `codex-oauth`: `invalid_encrypted_content … could not be verified`.
+- **The cause:** the history carried the previous model's encrypted reasoning, a payload bound to the account and backend that issued it. It surfaced in 0.145.0, which started storing that payload on every turn.
+- **The fix:** harness no longer asks for or replays encrypted reasoning on the Responses API (Codex, `meta`, `meta-oauth` and custom `openai-responses`).
+  - A readable reasoning summary is still shown.
+  - A session that already stored a payload works: it is ignored, and Anthropic never receives one either.
+- **Verified live with the real binary:** one session going `meta-oauth` → `meta/muse-ember-1.0` → `codex-oauth` → back to `meta-oauth`, with every turn answered.
+- **The trade-off:** the model re-reasons from the visible conversation on each turn instead of carrying its hidden reasoning. Requests work without it (measured). Meta says it can matter in long tool loops; that was not measured. If it shows up, the plan to replay it only to the provider that issued it is in `docs/plans/2026-12-26-meta-oauth-design.md` §5.
+- **Docs:** AGENTS.md's sections on the shared Responses dialect and on `meta`, removed by mistake in 0.146.0, are back.
+
 ## [0.147.1] - 2026-12-26
 
 ### Fixed — `meta-oauth` shows what its usage would cost

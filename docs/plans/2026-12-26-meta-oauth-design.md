@@ -83,3 +83,32 @@ mint, the model filter on the REAL catalog captured, quota parsing, re-mint on 4
 the CLI and TUI paths for both flows. Mutants. Live: `harness connect meta-oauth`
 with the owner's approval, the model list, `/info` quota, a tool task on a
 `-contributor` model (no per-token cost).
+
+## 5. Addendum (v0.147.2): encrypted reasoning is not replayed
+
+Found in use: switching model mid-session (`meta-oauth` → `meta`) failed with
+`400 reasoning encrypted_content was not issued to this caller`; `meta` →
+`codex-oauth` with `invalid_encrypted_content … could not be verified`. An
+encrypted-reasoning payload is bound to the account and backend that issued it,
+and the session's history carried it to another one. (Same provider and key,
+`ember-1.1` → `ember-1.0`, worked.) It surfaced in v0.145.0, which started storing
+the payload even with no summary; before, Codex almost never replayed it in
+practice and worked fine.
+
+**Owner's decision: option A — never replay it.** No `include:
+reasoning.encrypted_content`, the parser stores no payload (a readable summary is
+still kept as thinking text), `buildResponsesInput` sends no reasoning item (an
+older session's stored payload is ignored), and the Anthropic translators skip a
+thinking part that carries an `OpenAIItemID` (a Responses backend's, whose
+signature Anthropic would refuse). Without it a request works (measured on Meta);
+the model re-reasons from the visible conversation each turn. Meta says that can
+"lose the thread in multi-step loops" — not measured.
+
+**If that is noticed, revisit:**
+- **B** — store the issuer (provider name) with each thinking part, in the
+  session's message log, and replay a payload only to that same provider; drop the
+  others when building the request (untagged old history = unknown issuer → not
+  replayed to another provider).
+- **C** — B, plus a retry without reasoning items on a 400 "not issued to this
+  caller" / "could not be verified" (covers the same provider with another
+  account).

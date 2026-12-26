@@ -45,9 +45,6 @@
   "parallel_tool_calls": true,
   "stream": true,
   "store": false,
-  "include": [
-    "reasoning.encrypted_content"
-  ],
   "prompt_cache_key": "sess-1",
   "reasoning": {
     "effort": "high"

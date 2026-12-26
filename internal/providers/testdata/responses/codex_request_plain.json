@@ -15,8 +15,5 @@
   ],
   "stream": true,
   "store": false,
-  "include": [
-    "reasoning.encrypted_content"
-  ],
   "prompt_cache_key": "sess-1"
 }

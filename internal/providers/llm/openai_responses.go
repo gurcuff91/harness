@@ -218,7 +218,6 @@ func buildResponsesBody(r *ResponsesRequest) (*responsesRequest, error) {
 		Input:        input,
 		Stream:       true,
 		Store:        false,
-		Include:      []string{"reasoning.encrypted_content"},
 		// prompt_cache_key routes requests that share a prefix to the same
 		// cache (the conversation's stable id, as Codex CLI sends it).
 		PromptCacheKey: r.PromptCacheKey,
@@ -308,31 +307,15 @@ func buildResponsesInput(messages []types.Message) ([]responsesInputItem, error)
 					CallID:    p.ToolCall.ID,
 				})
 			case p.Thinking != nil:
-				// Replay ONLY when we hold the backend's own opaque pair —
-				// the encrypted_content (Signature) AND the item id it was
-				// issued under (OpenAIItemID). The backend verifies the
-				// payload is bound to that exact id: replaying it under a
-				// synthetic id 400s "Encrypted content item_id did not match
-				// the target item id" (verified live). Other verified shapes:
-				//   - empty encrypted_content + summary:[]                → 400
-				//     unknown_parameter 'input[N].summary' (Gus's original
-				//     error — an empty-content item is a DIFFERENT shape where
-				//     summary isn't a field at all)
-				//   - absent summary (with encrypted_content present)     → 400
-				//     missing_required_parameter
-				// So: no real token pair → DROP the reasoning item entirely
-				// (the conversation replays without it; the backend re-reasons
-				// from context, exactly what any non-encrypted provider does).
-				// It's a prompt-cache hint, not a correctness requirement.
-				if p.Thinking.Signature != "" && p.Thinking.OpenAIItemID != "" {
-					emptySummary := []map[string]any{}
-					items = append(items, responsesInputItem{
-						Type:             "reasoning",
-						ID:               p.Thinking.OpenAIItemID,
-						EncryptedContent: p.Thinking.Signature,
-						Summary:          &emptySummary, // MUST be present ([]), pointer so other shapes omit it
-					})
-				}
+				// Encrypted reasoning is NEVER replayed (owner's decision,
+				// v0.147.2): a payload is bound to the account and backend
+				// that issued it, so after a mid-session model switch it 400'd
+				// ("was not issued to this caller" meta-oauth → meta, "could
+				// not be verified" meta → codex-oauth). Without it the request
+				// works (measured); the model re-reasons from the visible
+				// conversation. Older sessions may still hold a payload here:
+				// it is ignored. To bring replay back (only to the issuing
+				// provider), see docs/plans/2026-12-26-meta-oauth-design.md §5.
 			case p.Image != nil:
 				items = append(items, responsesInputItem{
 					Type: "message", Role: "user",
@@ -374,7 +357,6 @@ func parseResponsesStream(ctx context.Context, body io.Reader, providerName stri
 
 	resp := &types.Response{}
 	var textBuf, reasoningBuf string
-	var lastReasoningID, lastReasoningEncContent string
 	// Accumulate tool calls for resp.ToolCalls — the ReAct loop executes
 	// tools from the RETURNED response, not from the event stream (events
 	// are the frontends' rendering feed; see parseOpenAIStream doing the
@@ -447,25 +429,17 @@ func parseResponsesStream(ctx context.Context, body io.Reader, providerName stri
 			emit(types.StreamEvent{Type: types.StreamToolDelta, ToolID: st.canonicalID(), ToolName: st.name, Delta: d.Delta})
 		case "response.output_item.done":
 			var item struct {
-				Type       string `json:"type"`
-				ID         string `json:"id"`
-				CallID     string `json:"call_id"`
-				Name       string `json:"name"`
-				Arguments  string `json:"arguments"`
-				EncContent string `json:"encrypted_content"`
+				Type      string `json:"type"`
+				ID        string `json:"id"`
+				CallID    string `json:"call_id"`
+				Name      string `json:"name"`
+				Arguments string `json:"arguments"`
 			}
 			if err := json.Unmarshal(event.Item, &item); err != nil {
 				continue
 			}
-			if item.Type == "reasoning" {
-				// Capture the encrypted payload AND its item id for the NEXT
-				// turn's replay — the backend verifies the payload is
-				// cryptographically bound to the id ("Encrypted content
-				// item_id did not match the target item id" on mismatch),
-				// so both must round-trip exactly as received.
-				lastReasoningID = item.ID
-				lastReasoningEncContent = item.EncContent
-			}
+			// A reasoning item's encrypted payload (sent only when asked for,
+			// which harness no longer does) is not kept: it is never replayed.
 			if item.Type == "function_call" {
 				// Finalize the three-phase flow: reuse the state the added
 				// event registered (its canonicalID — so Start/Delta/End all
@@ -560,21 +534,11 @@ func parseResponsesStream(ctx context.Context, body io.Reader, providerName stri
 	resp.Text = textBuf
 	resp.ToolCalls = pendingTools
 	// Build the persisted assistant message here (same shape parseOpenAIStream
-	// uses) — thinking content rides the reasoningBuf, and the LAST reasoning
-	// item's id + encrypted_content ride ThinkingPart.{OpenAIItemID,Signature}
-	// (harness's own replay-token fields): the Codex backend verifies that
-	// opaque payload ON the id it was issued for, so both must round-trip
-	// exactly as received.
-	resp.Message = types.NewAssistantToolCallMessageWithOpenAIReplay(textBuf, reasoningBuf, lastReasoningID, lastReasoningEncContent, resp.ToolCalls)
-	// The encrypted reasoning is kept even when no readable summary came with
-	// it (Meta's Ember never sends one; Codex none unless asked): the payload
-	// and its id are what the next request replays. The shared constructor
-	// keeps a thinking part only when it has text, so it is added here.
-	if reasoningBuf == "" && lastReasoningEncContent != "" && lastReasoningID != "" {
-		resp.Message.Parts = append([]types.ContentPart{{Thinking: &types.ThinkingPart{
-			Signature: lastReasoningEncContent, OpenAIItemID: lastReasoningID,
-		}}}, resp.Message.Parts...)
-	}
+	// uses): the readable reasoning summary, if any, is the thinking text;
+	// no encrypted payload is kept (it is never replayed, see
+	// buildResponsesInput).
+	resp.Message = types.NewAssistantToolCallMessage(textBuf, reasoningBuf, "", resp.ToolCalls)
+
 	emit(types.StreamEvent{
 		Type: types.StreamUsage, InputTokens: resp.Usage.InputTokens, OutputTokens: resp.Usage.OutputTokens, CacheRead: resp.Usage.CacheRead, CacheWrite: resp.Usage.CacheWrite,
 	})
