@@ -204,12 +204,10 @@ func (m *SettingsManager) CustomProviders() map[string]CustomProvider {
 }
 
 // customProviderTypes are the API dialects a custom provider can declare:
-// "openai" (Chat Completions) and "anthropic" (Messages).
-//
-// TODO(openai-responses): "openai-responses" (the Codex Responses dialect) is
-// not supported yet — see the TODO in internal/providers/registry.go's
-// buildCustomProviders for what it needs and why it was deferred.
-var customProviderTypes = map[string]bool{"openai": true, "anthropic": true}
+// "openai" (Chat Completions), "anthropic" (Messages) and "openai-responses"
+// (the OpenAI Responses API — also what shares another instance's codex-oauth
+// through its proxy).
+var customProviderTypes = map[string]bool{"openai": true, "anthropic": true, "openai-responses": true}
 
 // validateCustomProvider enforces: Type must be a supported dialect (see
 // customProviderTypes); URL must be set; and name must not collide with a
@@ -219,7 +217,7 @@ var customProviderTypes = map[string]bool{"openai": true, "anthropic": true}
 // rather than deciding an implicit precedence order.
 func validateCustomProvider(name string, p CustomProvider) error {
 	if !customProviderTypes[p.Type] {
-		return fmt.Errorf("%w: unsupported type %q (supported: \"openai\", \"anthropic\")", ErrInvalidCustomProvider, p.Type)
+		return fmt.Errorf("%w: unsupported type %q (supported: \"openai\", \"anthropic\", \"openai-responses\")", ErrInvalidCustomProvider, p.Type)
 	}
 	if p.ReasoningSplit && p.Type != "openai" {
 		return fmt.Errorf("%w: \"reasoning_split\" only applies to type \"openai\"", ErrInvalidCustomProvider)

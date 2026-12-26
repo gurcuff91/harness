@@ -201,22 +201,13 @@ func buildCustomProviders(custom map[string]config.CustomProvider) []Provider {
 		if cfg.Disabled || config.IsReservedProviderName(name) {
 			continue
 		}
-		// TODO(openai-responses): a third custom type, "openai-responses", is
-		// still missing — it is what would let one harness instance consume the
-		// codex-oauth of another through its proxy, the way "anthropic" does for
-		// claude-oauth. It needs a CustomResponses provider (the Codex request
-		// translation and stream parser already exist in codex_oauth.go and can
-		// be reused) plus a case here, a line in validateCustomProvider, the
-		// CLI's --type, the OpenAPI enum and a RegisterResponses. It was left out
-		// of the "anthropic" change on purpose: it could not be tried live while
-		// the only codex-oauth login at hand had an expired token. The proxy side
-		// already speaks it (dialect "openai-responses"); only the consuming side
-		// is absent.
 		switch cfg.Type {
 		case "openai":
 			out = append(out, NewCustomOpenAI(name, cfg))
 		case "anthropic":
 			out = append(out, NewCustomAnthropic(name, cfg))
+		case "openai-responses":
+			out = append(out, NewCustomResponses(name, cfg))
 		}
 	}
 	return out
@@ -283,6 +274,36 @@ func RegisterOpenAI(name, url, display string, headers map[string]string, reason
 		cache:          make(map[string]types.ModelMeta),
 	})
 	all = next // copy-on-write: snapshots already handed out stay intact
+	return nil
+}
+
+// RegisterResponses is RegisterOpenAI for an OpenAI Responses-compatible
+// endpoint (admin.RegisterResponses is its public wrapper): it builds a
+// CustomResponses and appends it to the registry. url is the API root
+// including any /v1: "/responses" and "/models" are appended.
+func RegisterResponses(name, url, display string, headers map[string]string, fetchModels func() ([]types.ModelMeta, error)) error {
+	if config.IsReservedProviderName(name) {
+		return fmt.Errorf("%q is a built-in provider name and cannot be used for a custom provider", name)
+	}
+	EnsureRegistry()
+
+	registryMu.Lock()
+	defer registryMu.Unlock()
+	for _, p := range all {
+		if p.Name() == name {
+			return fmt.Errorf("provider %q is already registered", name)
+		}
+	}
+	all = append(append(make([]Provider, 0, len(all)+1), all...), &CustomResponses{
+		customMeta:    customMeta{programmatic: true},
+		name:          name,
+		displayName:   display,
+		baseURL:       url,
+		headers:       headers,
+		fetchModelsFn: fetchModels,
+		client:        llm.NewProviderClient(0),
+		cache:         make(map[string]types.ModelMeta),
+	})
 	return nil
 }
 

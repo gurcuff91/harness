@@ -848,9 +848,6 @@ func TestEveryProviderAllowsModelRetrieve(t *testing.T) {
 		if p.Dialect() == providers.DialectAnthropic || p.Name() == "ollama" {
 			models = "/v1/models"
 		}
-		if p.Dialect() == providers.DialectOpenAIResponses {
-			continue // codex: its /models takes client_version and has no per-id route
-		}
 		if !up.Allowed("GET", models+"/some-id") {
 			t.Errorf("%s: GET %s/<id> not allowed", p.Name(), models)
 		}
@@ -885,5 +882,111 @@ func TestTheServerSecretNeverReachesTheProvider(t *testing.T) {
 		if got.Header.Get("X-Harness-Sec") != "" {
 			t.Errorf("X-Harness-Sec reached the provider (sent as %s)", hdr)
 		}
+	}
+}
+
+// codexCatalog is the shape codex's /models answered live (trimmed): two
+// listed models, hidden ones that are callable but not offered.
+const codexCatalog = `{"models":[
+{"slug":"gpt-reserve","display_name":"r","visibility":"hide","priority":1,"context_window":272000},
+{"slug":"gpt-5.6-luna","display_name":"Luna","visibility":"list","priority":10,"context_window":272000,"supported_reasoning_levels":[{"effort":"low"}]},
+{"slug":"gpt-5.6-terra","display_name":"Terra","visibility":"list","priority":20,"context_window":272000},
+{"slug":"codex-auto-review","display_name":"x","visibility":"hide","priority":5}]}`
+
+// Through the proxy, codex's /models speaks the standard OpenAI shape (what
+// every client and SDK reads): the client_version Codex demands is added, and
+// only the listed models come back, in Codex's priority order. GET /models/:id
+// answers one listed model, 404 for a hidden or unknown one.
+func TestProxyCodexModelsSpeakTheStandardShape(t *testing.T) {
+	up := newFakeUpstream(t, func(w http.ResponseWriter, r *http.Request, body []byte) {
+		if r.URL.Query().Get("client_version") == "" {
+			w.WriteHeader(400)
+			io.WriteString(w, `{"error":{"message":"client_version required"}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, codexCatalog)
+	})
+	srv := nativeServer(t, up, map[string]config.ProviderCredential{
+		"codex-oauth": {Type: "oauth", AccessToken: "CODEX-TOKEN", RefreshToken: "r", ExpiresAt: time.Now().Add(time.Hour).UnixMilli()},
+	})
+	base := "http://" + srv.Addr() + "/api/providers/codex-oauth/proxy"
+	resp, got := do(t, "GET", base+"/models", "", nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("%d %s", resp.StatusCode, got)
+	}
+	var list struct {
+		Object string `json:"object"`
+		Data   []struct {
+			ID, Object, OwnedBy string
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(got, &list); err != nil {
+		t.Fatalf("not JSON: %s", got)
+	}
+	var ids []string
+	for _, d := range list.Data {
+		ids = append(ids, d.ID)
+	}
+	if list.Object != "list" || strings.Join(ids, ",") != "gpt-5.6-terra,gpt-5.6-luna" {
+		t.Errorf("list = %s", got)
+	}
+	if !strings.Contains(string(got), `"object":"model"`) || strings.Contains(string(got), "slug") {
+		t.Errorf("not the standard shape: %s", got)
+	}
+	if q := up.last(t).Query; !strings.Contains(q, "client_version=") {
+		t.Errorf("client_version not added: %q", q)
+	}
+	resp, got = do(t, "GET", base+"/models/gpt-5.6-luna", "", nil)
+	if resp.StatusCode != 200 || !strings.Contains(string(got), `"id":"gpt-5.6-luna"`) || strings.Contains(string(got), `"data"`) {
+		t.Errorf("retrieve = %d %s", resp.StatusCode, got)
+	}
+	for _, id := range []string{"gpt-reserve", "nope"} {
+		if resp, got := do(t, "GET", base+"/models/"+id, "", nil); resp.StatusCode != 404 {
+			t.Errorf("retrieve %s = %d %s, want 404", id, resp.StatusCode, got)
+		}
+	}
+}
+
+// The motivating case end to end: instance A serves codex-oauth; instance B
+// declares a custom openai-responses provider at A's proxy root and uses it
+// with no credential: B lists A's models (the standard shape) and runs a turn,
+// and A adds the Codex identity once (B's own request carries none).
+func TestCustomResponsesSharesCodexThroughTheProxy(t *testing.T) {
+	stream := "data: {\"type\":\"response.output_text.delta\",\"delta\":\"from A\"}\n\n" +
+		"data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":2}}}\n\n"
+	up := newFakeUpstream(t, func(w http.ResponseWriter, r *http.Request, body []byte) {
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, codexCatalog)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, stream)
+	})
+	a := nativeServer(t, up, map[string]config.ProviderCredential{
+		"codex-oauth": {Type: "oauth", AccessToken: "CODEX-TOKEN", RefreshToken: "r", ExpiresAt: time.Now().Add(time.Hour).UnixMilli(), AccountID: "acct-9"},
+	})
+	name := fmt.Sprintf("shared-codex-%d", proxySeq.Add(1))
+	if err := admin.RegisterResponses(name, "http://"+a.Addr()+"/api/providers/codex-oauth/proxy"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { admin.UnregisterProvider(name) })
+	b := providers.Find(name)
+	metas, err := b.FetchModels()
+	if err != nil || len(metas) != 2 {
+		t.Fatalf("B's models through A = %v, %v", metas, err)
+	}
+	resp, err := b.CompleteStream(context.Background(), &types.Request{Model: "gpt-5.6-luna", ThinkingLevel: "high",
+		Messages: []types.Message{types.NewUserTextMessage("hi")}}, nil)
+	if err != nil || resp.Text != "from A" {
+		t.Fatalf("turn = %+v, %v", resp, err)
+	}
+	seen := up.last(t)
+	if seen.Path != "/backend-api/codex/responses" || seen.Header.Get("Authorization") != "Bearer CODEX-TOKEN" || seen.Header.Get("Chatgpt-Account-Id") != "acct-9" || !strings.HasPrefix(seen.Header.Get("User-Agent"), "codex_cli_rs/") {
+		t.Errorf("A forwarded %s with %v", seen.Path, seen.Header)
+	}
+	if !strings.Contains(string(seen.Body), `"effort":"high"`) {
+		t.Errorf("body = %s", seen.Body)
 	}
 }

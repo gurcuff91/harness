@@ -27,6 +27,7 @@ func adminProvidersOps() []Op {
 		Define("admin/providers/reload_custom", "Applies the settings' custom providers live. Names clashing with programmatic providers are skipped and reported, not an error.", opAdmProvidersReloadCustom),
 		Define("admin/providers/register_openai", "Registers an OpenAI Chat Completions-compatible provider for this process (authentication is headers only).", opAdmProvidersRegisterOpenAI),
 		Define("admin/providers/register_anthropic", "Registers an Anthropic Messages-compatible provider for this process (url without /v1).", opAdmProvidersRegisterAnthropic),
+		Define("admin/providers/register_responses", "Registers an OpenAI Responses-compatible provider for this process (url including any /v1; /responses and /models are appended).", opAdmProvidersRegisterResponses),
 		Define("admin/providers/unregister", "Removes a provider registered with register_openai or register_anthropic.", opAdmProvidersUnregister),
 	}
 }
@@ -292,6 +293,21 @@ type AdminProvidersRegisterAnthropicParams struct {
 
 func opAdmProvidersRegisterAnthropic(_ context.Context, s *Server, p AdminProvidersRegisterAnthropicParams) (Empty, error) {
 	return Empty{}, admRegisterErr(s.Admin().Providers.RegisterAnthropic(p.Name, p.URL,
+		admin.ProviderWithDisplay(p.Display), admin.ProviderWithHeaders(p.Headers)))
+}
+
+// AdminProvidersRegisterResponsesParams are the params of
+// admin/providers/register_responses.
+type AdminProvidersRegisterResponsesParams struct {
+	Name string `json:"name"`
+	// URL is the API root including any /v1.
+	URL     string            `json:"url"`
+	Display string            `json:"display,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+func opAdmProvidersRegisterResponses(_ context.Context, s *Server, p AdminProvidersRegisterResponsesParams) (Empty, error) {
+	return Empty{}, admRegisterErr(s.Admin().Providers.RegisterResponses(p.Name, p.URL,
 		admin.ProviderWithDisplay(p.Display), admin.ProviderWithHeaders(p.Headers)))
 }
 

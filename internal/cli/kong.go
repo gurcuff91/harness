@@ -294,7 +294,7 @@ type providerListCmd struct{}
 
 type providerAddCmd struct {
 	Name      string `arg:"" help:"Provider name (must not collide with a built-in provider)"`
-	Type      string `default:"openai" enum:"openai,anthropic" help:"API dialect: openai (Chat Completions) or anthropic (Messages — also what to use to share another harness instance's claude-oauth via its proxy)"`
+	Type      string `default:"openai" enum:"openai,anthropic,openai-responses" help:"API dialect: openai (Chat Completions), anthropic (Messages — also what to use to share another harness instance's claude-oauth via its proxy) or openai-responses (the Responses API — also what to use to share another instance's codex-oauth via its proxy)"`
 	URL       string `required:"" help:"Base URL: openai → chat completions base (incl. /v1); anthropic → API root WITHOUT /v1, e.g. https://api.anthropic.com or http://host:8080/api/providers/claude-oauth/proxy"`
 	ModelsURL string `help:"Models listing URL (default: <url>/models, or <url>/v1/models for anthropic)"`
 	// []string (not map[string]string) — same repeatable-flag UX as mcpAddCmd.Header.

@@ -419,6 +419,30 @@
       ],
       "type": "object"
     },
+    "AdminProvidersRegisterResponsesParams": {
+      "properties": {
+        "display": {
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "url"
+      ],
+      "type": "object"
+    },
     "AdminProvidersReloadCustomResult": {
       "properties": {
         "message": {
@@ -3545,6 +3569,16 @@
       "doc": "Registers an OpenAI Chat Completions-compatible provider for this process (authentication is headers only).",
       "params": {
         "$ref": "#/$defs/AdminProvidersRegisterOpenAIParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "method": "admin/providers/register_responses",
+      "doc": "Registers an OpenAI Responses-compatible provider for this process (url including any /v1; /responses and /models are appended).",
+      "params": {
+        "$ref": "#/$defs/AdminProvidersRegisterResponsesParams"
       },
       "result": {
         "$ref": "#/$defs/Empty"

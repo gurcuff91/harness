@@ -304,8 +304,13 @@ var NewOpenAIProvider = admin.RegisterOpenAI
 // provider proxy. See [admin.RegisterAnthropic].
 var NewAnthropicProvider = admin.RegisterAnthropic
 
+// NewResponsesProvider registers a custom OpenAI Responses-compatible
+// provider — OpenAI's Responses API, a gateway, or another harness instance's
+// codex-oauth proxy. See [admin.RegisterResponses].
+var NewResponsesProvider = admin.RegisterResponses
+
 // UnregisterCustomProvider removes a provider registered with
-// NewOpenAIProvider or NewAnthropicProvider, so the name can be registered again in the same process.
+// NewOpenAIProvider, NewAnthropicProvider or NewResponsesProvider, so the name can be registered again in the same process.
 // See [admin.UnregisterProvider].
 var UnregisterCustomProvider = admin.UnregisterProvider
 

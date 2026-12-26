@@ -316,11 +316,12 @@ func TestCustomProviderValidation(t *testing.T) {
 
 	bad := map[string]CustomProvider{
 		"unsupported-type": {Type: "gemini", URL: "https://x"},
-		// "openai-responses" is the planned (TODO) third dialect: not accepted yet.
-		"responses-not-yet": {Type: "openai-responses", URL: "https://x"},
-		"empty-type":        {URL: "https://x"},
-		"missing-url":       {Type: "openai"},
-		"missing-url-anth":  {Type: "anthropic"},
+		"missing-url-resp": {Type: "openai-responses"},
+		// reasoning_split is a MiniMax/Chat-Completions flag: meaningless for Responses too.
+		"responses-reasoning-split": {Type: "openai-responses", URL: "https://x", ReasoningSplit: true},
+		"empty-type":                {URL: "https://x"},
+		"missing-url":               {Type: "openai"},
+		"missing-url-anth":          {Type: "anthropic"},
 		// reasoning_split is a MiniMax/Chat-Completions flag: meaningless for Messages.
 		"anthropic-reasoning-split": {Type: "anthropic", URL: "https://x", ReasoningSplit: true},
 	}
@@ -335,6 +336,9 @@ func TestCustomProviderValidation(t *testing.T) {
 		}
 	}
 
+	if err := m.SetCustomProvider("my-codex", CustomProvider{Type: "openai-responses", URL: "http://a:8080/api/providers/codex-oauth/proxy"}); err != nil {
+		t.Errorf("an openai-responses provider was refused: %v", err)
+	}
 	if err := m.SetCustomProvider("my-proxy", CustomProvider{Type: "openai", URL: "https://my-proxy.internal/v1"}); err != nil {
 		t.Errorf("well-formed provider: expected success, got %v", err)
 	}

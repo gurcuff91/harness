@@ -80,6 +80,15 @@ func (s *Server) handleProviderProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if up.Local != nil {
+		if status, out, ok := up.Local(r.Context(), r.Method, path); ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write(out)
+			return
+		}
+	}
+
 	// Body: read whole (bounded) — needed to size-check deterministically and,
 	// for claude-oauth, to rewrite.
 	var body []byte

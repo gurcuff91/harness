@@ -361,7 +361,7 @@ type customProviderConfig struct {
 	fetchModels    func() ([]types.ModelMeta, error)
 }
 
-// CustomProviderOption configures RegisterOpenAI / RegisterAnthropic.
+// CustomProviderOption configures RegisterOpenAI / RegisterAnthropic / RegisterResponses.
 type CustomProviderOption func(*customProviderConfig)
 
 // ProviderWithDisplay sets the human-friendly display name shown in listings
@@ -424,8 +424,19 @@ func RegisterAnthropic(name, url string, opts ...CustomProviderOption) error {
 	return providers.RegisterAnthropic(name, url, cfg.display, cfg.headers, cfg.fetchModels)
 }
 
-// UnregisterProvider removes a provider registered with RegisterOpenAI or
-// RegisterAnthropic. ErrProviderNotFound for an unknown name;
+// RegisterResponses is RegisterOpenAI for an OpenAI Responses-compatible
+// endpoint. url is the API root including any /v1: "/responses" and "/models"
+// are appended. Pointed at another harness instance's
+// "/api/providers/codex-oauth/proxy" it shares that instance's ChatGPT
+// subscription with no credential at all. A thinking level is sent as it is
+// ("off" sends none). ProviderWithReasoningSplit is ignored for this dialect.
+func RegisterResponses(name, url string, opts ...CustomProviderOption) error {
+	cfg := build(opts)
+	return providers.RegisterResponses(name, url, cfg.display, cfg.headers, cfg.fetchModels)
+}
+
+// UnregisterProvider removes a provider registered with RegisterOpenAI,
+// RegisterAnthropic or RegisterResponses. ErrProviderNotFound for an unknown name;
 // ErrProviderNotRemovable for a built-in or settings-declared one.
 func UnregisterProvider(name string) error { return providers.Unregister(name) }
 
@@ -441,6 +452,11 @@ func (p *Providers) RegisterOpenAI(name, url string, opts ...CustomProviderOptio
 // RegisterAnthropic is the method form of the package function.
 func (p *Providers) RegisterAnthropic(name, url string, opts ...CustomProviderOption) error {
 	return RegisterAnthropic(name, url, opts...)
+}
+
+// RegisterResponses is the method form of the package function.
+func (p *Providers) RegisterResponses(name, url string, opts ...CustomProviderOption) error {
+	return RegisterResponses(name, url, opts...)
 }
 
 // Unregister is the method form of UnregisterProvider.

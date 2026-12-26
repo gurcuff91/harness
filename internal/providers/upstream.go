@@ -2,6 +2,7 @@ package providers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,6 +57,14 @@ type Upstream struct {
 	// must return its input unchanged when there is nothing to do (it runs on
 	// every event). Only claude-oauth needs it (tool names back to harness's).
 	RewriteResponse func(jsonValue []byte) []byte
+
+	// Local, if set, answers some allowed routes ITSELF instead of forwarding
+	// them, from what it fetches of its own API (ok=false: forward as usual).
+	// For a backend whose native route does not speak the dialect a client
+	// expects — codex's /models needs client_version, answers its own catalog
+	// shape and has no per-model route, so the proxy serves the standard
+	// OpenAI list and retrieve from it. body is JSON.
+	Local func(ctx context.Context, method, path string) (status int, body []byte, ok bool)
 
 	// Client is the provider's own HTTP client (the dedicated provider
 	// transport: dead-connection detection, header timeout).

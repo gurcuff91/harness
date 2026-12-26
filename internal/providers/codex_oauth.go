@@ -227,7 +227,7 @@ func (c *CodexOAuth) FetchModels() ([]types.ModelMeta, error) {
 	if err != nil {
 		return nil, fmt.Errorf("oauth token invalid: %w", err)
 	}
-	metas, err := fetchCodexModels(creds)
+	metas, err := fetchCodexModels(context.Background(), c.listClient(), creds)
 	if err != nil {
 		return nil, err
 	}
@@ -329,9 +329,69 @@ func (c *CodexOAuth) Upstream() (Upstream, error) {
 	return Upstream{
 		BaseURL: "https://chatgpt.com/backend-api/codex",
 		Headers: h,
-		Allowed: allowList("POST /responses", "GET /models"),
+		Allowed: allowList("POST /responses", "GET /models", "GET /models/:id"),
+		Local:   c.localModels,
 		Client:  c.client,
 	}, nil
+}
+
+// listClient is the client for model listing: the streaming client's
+// transport (a test redirects it) with a total timeout, so a stalled list
+// never hangs.
+func (c *CodexOAuth) listClient() *http.Client {
+	return &http.Client{Transport: c.client.Transport, Timeout: 30 * time.Second}
+}
+
+// localModels serves GET /models and GET /models/<id> through the proxy in the
+// standard OpenAI shape, from Codex's own catalog: its native route needs
+// client_version, answers {"models":[{slug, visibility, …}]} and has no
+// per-model route, so no OpenAI client (another harness's custom
+// openai-responses provider, the official SDKs) could read it. Only the
+// models Codex lists for its picker are offered, in its priority order — the
+// same set this provider offers itself.
+func (c *CodexOAuth) localModels(ctx context.Context, method, path string) (int, []byte, bool) {
+	if method != http.MethodGet || (path != "/models" && !strings.HasPrefix(path, "/models/")) {
+		return 0, nil, false
+	}
+	creds, err := c.ResolveCredentials()
+	if err != nil {
+		return http.StatusConflict, openAIErrorJSON("codex-oauth is not connected"), true
+	}
+	metas, err := fetchCodexModels(ctx, c.listClient(), creds)
+	if err != nil {
+		var apiErr *types.ProviderAPIError
+		if errors.As(err, &apiErr) {
+			return apiErr.Status, openAIErrorJSON(apiErr.Error()), true
+		}
+		return http.StatusBadGateway, openAIErrorJSON(err.Error()), true
+	}
+	type model struct {
+		ID      string `json:"id"`
+		Object  string `json:"object"`
+		Created int64  `json:"created"`
+		OwnedBy string `json:"owned_by"`
+	}
+	all := make([]model, 0, len(metas))
+	for _, m := range metas {
+		all = append(all, model{ID: m.ID, Object: "model", OwnedBy: "openai"})
+	}
+	if id, one := strings.CutPrefix(path, "/models/"); one {
+		for _, m := range all {
+			if m.ID == id {
+				b, _ := json.Marshal(m)
+				return http.StatusOK, b, true
+			}
+		}
+		return http.StatusNotFound, openAIErrorJSON(fmt.Sprintf("model %q not found", id)), true
+	}
+	b, _ := json.Marshal(map[string]any{"object": "list", "data": all})
+	return http.StatusOK, b, true
+}
+
+// openAIErrorJSON is an error body in OpenAI's shape.
+func openAIErrorJSON(msg string) []byte {
+	b, _ := json.Marshal(map[string]any{"error": map[string]any{"message": msg, "type": "invalid_request_error"}})
+	return b
 }
 
 func codexUserAgent() string {
@@ -340,9 +400,9 @@ func codexUserAgent() string {
 
 // ── Models ───────────────────────────────────────────────────────────────
 
-func fetchCodexModels(creds types.Credentials) ([]types.ModelMeta, error) {
+func fetchCodexModels(ctx context.Context, client *http.Client, creds types.Credentials) ([]types.ModelMeta, error) {
 	u := fmt.Sprintf("%s?client_version=%s", codexModelsURL, url.QueryEscape(codexVersion))
-	req, err := http.NewRequest("GET", u, nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
 	if err != nil {
 		return nil, fmt.Errorf("provider unreachable")
 	}
@@ -353,7 +413,6 @@ func fetchCodexModels(creds types.Credentials) ([]types.ModelMeta, error) {
 	if creds.AccountID != "" {
 		req.Header.Set("ChatGPT-Account-ID", creds.AccountID)
 	}
-	client := llm.NewProviderClient(30 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("provider unreachable")
