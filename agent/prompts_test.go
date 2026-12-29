@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"github.com/gurcuff91/harness/agent/resources"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -185,6 +186,50 @@ func TestNoSectionDescribesTheOldEnvelopes(t *testing.T) {
 	for _, old := range []string{"<subagent ", "<task ", "<scheduled ", "</subagent>", "</task>", "</scheduled>"} {
 		if strings.Contains(sp, old) {
 			t.Errorf("the system prompt still describes %q", old)
+		}
+	}
+}
+
+// ── promises about later ─────────────────────────────────────────────────
+
+func promptFor(t *testing.T, opts AgentOptions) string {
+	t.Helper()
+	opts.Store, opts.ResourceLoader = store.NewInMemoryStore(), resources.Nil()
+	a := New(opts)
+	t.Cleanup(func() { a.Close() })
+	sp, _ := a.buildSystemPrompt("/w", &resources.Resources{})
+	return sp
+}
+
+// Every session is told it acts only when a prompt arrives, so a promise about
+// later needs something started in the same turn — and only the means THIS
+// session has are offered (a background task with Bash, a schedule with the
+// scheduler); with neither, it is told to say so instead of promising. The
+// examples are generic (no concrete clock time, to not bias the model).
+func TestThePromiseRuleOffersOnlyTheSessionsMeans(t *testing.T) {
+	for name, c := range map[string]struct {
+		opts        AgentOptions
+		task, sched bool
+	}{
+		"bash and scheduler": {AgentOptions{EnableScheduler: true}, true, true},
+		"bash only":          {AgentOptions{}, true, false},
+		"scheduler only":     {AgentOptions{EnableScheduler: true, DisallowedTools: []string{tools.ToolBash}}, false, true},
+		"neither":            {AgentOptions{DisallowedTools: []string{tools.ToolBash}}, false, false},
+	} {
+		p := promptFor(t, c.opts)
+		for _, w := range []string{"You act only when a prompt arrives", "do not promise to do something later", "ay so instead, and tell the person what to do"} {
+			if !strings.Contains(p, w) {
+				t.Errorf("%s: lacks %q", name, w)
+			}
+		}
+		if got := strings.Contains(p, "a background task that ends when there is something to report"); got != c.task {
+			t.Errorf("%s: background-task means present = %v, want %v", name, got, c.task)
+		}
+		if got := strings.Contains(p, "a schedule, for a wait that must outlive this session"); got != c.sched {
+			t.Errorf("%s: schedule means present = %v, want %v", name, got, c.sched)
+		}
+		if regexp.MustCompile(`\b\d{1,2}:\d{2}\b`).MatchString(p[strings.Index(p, "You act only when"):]) {
+			t.Errorf("%s: the rule names a concrete clock time", name)
 		}
 	}
 }

@@ -1565,6 +1565,7 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 	// Every session: every prompt reaches the model inside <origin>, the
 	// person's included (origin.go).
 	b.WriteString(originSection)
+	b.WriteString(promiseRuleFor(a.isToolAllowed(tools.ToolBash), a.opts.EnableScheduler))
 
 	if len(res.Skills) > 0 {
 		b.WriteString("\n\n## Available Skills\n\nSkills are specialized guides for specific tasks. When a task matches a skill, load it with the Skill tool before starting — it contains workflows and constraints you must follow.\n\n")

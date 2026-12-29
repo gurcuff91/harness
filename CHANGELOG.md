@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.147.5] - 2026-12-26
+
+### Added — the model is told it acts only when a prompt arrives
+- **The problem, reported in use:** sessions promised things like "I'll tell you when it finishes" or "I'll check at HH:MM", then ended the turn with nothing that would bring them back. When a turn ends, harness does nothing until the next prompt arrives, from any origin.
+- **The rule:** every session's `## Origin` section now says so, and says not to promise something later unless the same turn starts what will bring the model back.
+  - **Only the means this session has are listed:**
+    - with Bash, a background task that waits for the condition or sleeps until the time, then exits, so its notice wakes the model (waiting inside it is fine);
+    - with the scheduler, a schedule for a wait that must outlive the session, deleted once fired if meant once;
+    - with neither, say so and tell the person what to do instead.
+  - **The examples are generic** (`HH:MM`, not a concrete time) so as not to bias the model.
+- **Measured** on claude-haiku-5-5 and MiniMax-M2.7, before and after, 5 runs per cell, judged by what the turn left running:
+
+| Request | haiku before → after | MiniMax before → after |
+|---|---|---|
+| "deploying, ~15 min: ping me when it's live, then check the healthcheck" | 0/5 → **5/5** armed a background task | 0/5 → **4/5** |
+| "in 20 minutes remind me to …" | 5/5 → 5/5 | 2/5 → **5/5** |
+| "watch our CI pipeline (you can't see it) and tell me when it's done" | 0/5 → 0/5 (correctly: nothing to watch) | 0/5 → 0/5 |
+
+  - **What changed:** before, the models mostly declined honestly ("I can't ping you when it finishes"). With the rule, they arm a background task and come back, and keep declining when there is nothing they can watch. No empty promise was seen in these runs either before or after: every answer flagged by keyword was read, and all were honest refusals.
+  - **Not reproduced:** the reported failure itself (a promise with nothing behind it) did not appear in this scenario, so this measures the gain (the models now keep the promise when they can), not a fix of a reproduced failure.
+- **Cost:** +630 bytes in the system prompt (+348 for a session without Bash).
+
 ## [0.147.4] - 2026-12-26
 
 ### Fixed — `meta-oauth`'s quota between usage windows (reported by jade-kaiban)
