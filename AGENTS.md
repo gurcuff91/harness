@@ -349,6 +349,16 @@ Design: `docs/plans/2026-11-21-provider-quotas-design.md`. One format (`types.Qu
 - **Cache (server, process-global, per provider)**: 60 s TTL; `?refresh=true` never calls more than once per 5 s; a failure with an earlier reading serves it `stale: true`; a `Retry-After` (or 60 s after a bare 429) blocks every call, refresh included, and is advertised. `ErrNoUpstream`/`ErrNoQuota` DROP the earlier reading, and connect/disconnect call `forgetQuota`: a reading of a previous account is never served. Concurrent requests make ONE provider call (the entry's mutex).
 - **`/info` — TUI and ACP — shows the quota of the SESSION's provider only** (owner's choice: never the other providers). The layout is shared in `internal/infoview` (window labels, bar, percent, detail, reset times, `NoQuota`, channel grouping), each frontend styles it: the TUI (`internal/tui/info_quota.go`) colors the bar; ACP (`acp/commands.go`, via `internal/infoview.InfoPlain`) is a Markdown code fence where ANSI does not exist, so a window ≥ 70 % gets `⚠ high` and > 90 % `⚠ almost out`. ACP's `/info` matches the TUI's rows except `terminal` (an editor starts ACP; it runs in none) — id, quota, system, mcps, schedules, channels. ACP must never import `internal/tui` (a test pins it): shared pieces go to `internal/infoview`. TUI detail: a 10-cell bar per window (normal < 70 %, warn 70–90 %, error > 90 %; any use shows at least one cell), the percentage, `resets in 4h 05m`, the scope in the detail column, `· plan`, `· stale (3m ago)`, and `balance $x of $y`. A 404 (no quota) renders NOTHING; any other failure is ONE dimmed `unavailable (...)` line: /info never breaks because of the quota. Labels fit the 10-column layout (`shortWindowLabel`): claude's `session`/`weekly`, a per-model weekly window shows the model, else the label's first word, else the last part of the stable name.
 
+### Listing models never waits for a provider that is down (v0.148.3)
+
+`internal/providers/fetch_shared.go` is the only place that requests a provider's model list on demand; do not call `FetchModels` directly to fill an empty cache. One request per provider is shared by every caller. Pick by who waits:
+
+- **`WaitModels`**: one provider the person asked for (`Resolve`, `?provider=`): waits as long as the request (30 s).
+- **`ModelsSoon`**: a listing of several: at most `listWait` (5 s) counted from when the request BEGAN, then `ErrNotResponding`. Once a provider is "not responding" nobody waits for it again until it answers; it is asked again in the background.
+- **`ModelsNow`**: never waits (a session's command list); says why there are none.
+
+`admin.Providers.Models("")` with nothing at all waits for the first provider that answers: an empty list would read as "nothing connected". The TUI's start (`internal/tui/startup.go`, `chooseModel`) waits only for the DEFAULT model's provider; `--model` is not listed first (creating the session waits, once). `waitNotice` is the one thing written to the terminal before the TUI starts: stderr, only when it is a terminal, only after 2 s, and always erased. **A start-up call that touches every provider is the bug this fixed: measure with a provider that accepts and never answers.**
+
 ### Reopening a session whose provider is gone
 
 `Agent.ResumeSession` and `Agent.ForkSession` resolve the saved model through

@@ -167,6 +167,8 @@ c.GetModel("anthropic", "claude-sonnet-4-20250514")
 c.ProviderQuota("claude-oauth", false) // true forces a refresh
 ```
 
+`ListModels` waits at most 5 seconds for each provider: one that has not answered is missing from the list and has `Error: "not responding"` in `GetProviders`. `ListProviderModels` waits for the one you name, up to 30 seconds.
+
 `ProviderQuota` returns `*types.Quota`: windows with `used_percent` and `resets_at`, an optional balance and plan, and `stale` when the last good reading is served after a failure. The server caches it for 60 seconds and calls the provider at most once every 5 seconds even with refresh. A 404 (no quota for that provider), 409 (no credentials) or 502 is returned as `*client.Error`.
 
 Other typed calls cover settings, MCP servers, custom providers, memories, schedules and OAuth login; see the method list in package `client`.

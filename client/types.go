@@ -150,6 +150,9 @@ type ParamDef struct {
 	Type     string   `json:"type"`
 	Required bool     `json:"required"`
 	Values   []string `json:"values,omitempty"`
+	// Unavailable is why each active provider missing from the model command's
+	// Values has no models right now ("loading", "not responding", its error).
+	Unavailable map[string]string `json:"unavailable,omitempty"`
 }
 
 // ContextBreakdown is GET /api/sessions/{id}/context — estimated token usage

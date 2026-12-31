@@ -14,6 +14,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"io"
 	"os/signal"
 	"strings"
 	"sync"
@@ -99,6 +100,10 @@ type TUI struct {
 	// newTerminal builds the terminal buildUI draws on; nil = the real one (stdin/stdout). A seam
 	// for tests, which run Run against a recording terminal.
 	newTerminal func() term.Terminal
+
+	// startupOut receives the "Waiting for…" line of a slow start; nil = stderr
+	// when it is a terminal. See waitNotice.
+	startupOut io.Writer
 
 	// Render engine + components.
 	tui          *render.TUI

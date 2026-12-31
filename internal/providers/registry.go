@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -394,22 +395,29 @@ func Resolve(fullModel string) (Provider, string, error) {
 	}
 
 	// 3. Lazy fetch if cache is empty
-	if len(p.Models()) == 0 {
-		_, _ = p.FetchModels()
-	}
+	_, fetchErr := WaitModels(context.Background(), p)
 
 	// 4. Default model or validate
 	if modelID == "" {
 		models := p.Models()
 		if len(models) == 0 {
-			return nil, "", fmt.Errorf("%w: provider %q has no available models", ErrModelNotFound, providerName)
+			return nil, "", noModels(fmt.Errorf("%w: provider %q has no available models", ErrModelNotFound, providerName), fetchErr)
 		}
 		modelID = models[0].ID
 	} else if p.ModelMeta(modelID) == nil {
-		return nil, "", fmt.Errorf("%w: model %q not found in provider %q", ErrModelNotFound, modelID, providerName)
+		return nil, "", noModels(fmt.Errorf("%w: model %q not found in provider %q", ErrModelNotFound, modelID, providerName), fetchErr)
 	}
 
 	return p, modelID, nil
+}
+
+// noModels adds to err why the provider could not list its models, when that is
+// the cause: "model not found" alone blames the model for a provider that is down.
+func noModels(err, fetchErr error) error {
+	if fetchErr == nil {
+		return err
+	}
+	return fmt.Errorf("%w (could not list its models: %v)", err, fetchErr)
 }
 
 // RefreshModels fetches models from all active providers.

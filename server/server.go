@@ -66,10 +66,11 @@ type Server struct {
 	sessions map[string]*SessionProxy
 
 	// Graceful shutdown plumbing (set in Serve).
-	httpSrv   *http.Server
-	listener  net.Listener
-	closeOnce sync.Once
-	closeErr  error
+	httpSrv        *http.Server
+	cancelRequests context.CancelFunc // ends the requests in progress (Close)
+	listener       net.Listener
+	closeOnce      sync.Once
+	closeErr       error
 }
 
 // ServerOptions configures the HTTP server.
@@ -231,9 +232,13 @@ func (s *Server) Serve(l net.Listener) error {
 	// listener) — so there is no concurrent WRITE for this specific read to
 	// race with, only Close()'s read, which the lock below already orders
 	// after this write.
-	httpSrv := &http.Server{Handler: s.handler()}
+	// Cancelled by Close, so a request still waiting for something (a provider
+	// that does not answer) does not hold the shutdown.
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	httpSrv := &http.Server{Handler: s.handler(), BaseContext: func(net.Listener) context.Context { return base }}
 	s.mu.Lock()
-	s.httpSrv = httpSrv
+	s.httpSrv, s.cancelRequests = httpSrv, cancel
 	s.mu.Unlock()
 	return httpSrv.Serve(l)
 }
@@ -303,9 +308,10 @@ func (s *Server) Close() error {
 		// caller-ordering issue outside this method's control, not something
 		// the lock below needs to paper over.
 		s.mu.RLock()
-		httpSrv := s.httpSrv
+		httpSrv, cancelRequests := s.httpSrv, s.cancelRequests
 		s.mu.RUnlock()
 		if httpSrv != nil {
+			cancelRequests()
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			if err := httpSrv.Shutdown(ctx); err != nil && s.closeErr == nil {
@@ -1072,6 +1078,9 @@ type paramDef struct {
 	Type     string   `json:"type"`
 	Required bool     `json:"required"`
 	Values   []string `json:"values,omitempty"`
+	// Unavailable is why each active provider missing from Values has no models
+	// right now: "loading", "not responding" or its own error.
+	Unavailable map[string]string `json:"unavailable,omitempty"`
 }
 
 var commands = []commandDef{
@@ -1146,15 +1155,26 @@ func (s *Server) handleListCommands(w http.ResponseWriter, r *http.Request) {
 			for j, p := range list[i].Params {
 				if p.Name == "model" {
 					var vals []string
+					var unavailable map[string]string
 					for _, prov := range providers.All() {
 						if !prov.IsActive() {
 							continue
 						}
-						for _, m := range prov.Models() {
+						models, err := providers.ModelsNow(prov) // never waits for a provider
+						if err != nil {
+							if unavailable == nil {
+								unavailable = map[string]string{}
+							}
+							unavailable[prov.Name()] = err.Error()
+						}
+						for _, m := range models {
 							vals = append(vals, prov.Name()+"/"+m.ID)
 						}
 					}
-					list[i].Params[j].Values = vals
+					// A copy: the command table is shared by every request.
+					params := append([]paramDef(nil), list[i].Params...)
+					params[j].Values, params[j].Unavailable = vals, unavailable
+					list[i].Params = params
 				}
 			}
 		}

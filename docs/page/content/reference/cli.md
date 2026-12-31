@@ -100,7 +100,7 @@ Runs Harness as an Agent Client Protocol agent over stdio, for Zed and other ACP
 harness providers
 ```
 
-Lists every provider with its status (`active` or `inactive`), its credential type and its model count.
+Lists every provider with its status (`active` or `inactive`), its credential type and its model count, or why an active one has no models right now (`not responding` after 5 seconds, or its own error).
 
 ## connect
 

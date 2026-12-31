@@ -422,7 +422,7 @@ Available models.
 
 **List models**
 
-The model registry: every model of every active provider with its capabilities, pricing and provenance (see the Model schema). An active provider whose model fetch fails simply contributes nothing here — GET /api/providers reports why (its 'error' field), and ?provider= turns it into an error response.
+The model registry: every model of every active provider with its capabilities, pricing and provenance (see the Model schema). An active provider whose model fetch fails, or that does not answer within 5 seconds, simply contributes nothing here — GET /api/providers reports why (its 'error' field, e.g. not responding), and ?provider= waits for it (up to 30 seconds) and turns a failure into an error response. A late answer is there in a later call. When no provider has answered in time, the call waits for the first that does.
 
 Parameters:
 

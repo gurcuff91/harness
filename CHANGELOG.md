@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.148.3] - 2026-12-31
+
+### Fixed — a provider that is down no longer holds the start
+- **The problem, reported in use:** the TUI opened after 30 seconds on an empty screen. It listed the models of every provider before drawing, so one whose server was down (a custom provider answering 503 after 37 s) held it, even when it was not used.
+- **Now:**
+  - The TUI waits only for the provider of your default model. The others load behind and appear in `/model`.
+  - If that provider does not answer in 5 seconds, the TUI opens on the first available model and says so: `X is not responding. Using Y.` The saved default does not change.
+  - `--model` and `--resume` still wait for what you asked for, up to 30 seconds. After 2 seconds the terminal shows `Waiting for X…` instead of nothing.
+  - `/model` and `harness providers` show why a provider has no models (`not responding`, or its own error).
+  - ACP and `-p` use the same limit when they list models.
+- **Measured** with the provider that was down, on the same machine:
+
+| Start | 0.148.2 | 0.148.3 |
+|---|---|---|
+| Default model on another provider | 30.0 s | under 0.1 s |
+| Default model on the one that is down | not measured | 5.0 s, on another model |
+
+- **API:** `GET /api/models` without `provider` waits at most 5 seconds for each provider, so the list can lack one that is slow; a late answer is there in a later call. If none has answered, it waits for the first that does. `GET /api/providers` says `not responding` in `error`. With `?provider=` it waits as before. The `model` command's parameter has a new `unavailable` field with the reason per provider.
+- A model that cannot be used because its provider did not answer now says so, instead of only "model not found".
+- Closing the server no longer waits for a request that is waiting for a provider.
+
+### Changed — the question of `Ask` in the TUI
+- It has the gray of every tool's first argument, so the answers to choose from stand out.
+
 ## [0.148.2] - 2026-12-30
 
 ### Fixed — the TUI kept the name `Ask` only while the question was being written

@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -96,14 +97,15 @@ func resolveSessionModelWith(saved string, resolve func(string) (providers.Provi
 // firstAvailableModel returns the first "provider/model" any active provider
 // offers, skipping skip (the model that already failed). "" when none.
 func firstAvailableModel(skip string) string {
+	var active []providers.Provider
 	for _, p := range providers.All() {
-		if !p.IsActive() {
-			continue
+		if p.IsActive() {
+			active = append(active, p)
+			_, _ = providers.ModelsNow(p) // all requested at once: one wait, not one each
 		}
-		models := p.Models()
-		if len(models) == 0 {
-			models, _ = p.FetchModels()
-		}
+	}
+	for _, p := range active {
+		models, _ := providers.ModelsSoon(context.Background(), p)
 		for _, m := range models {
 			if full := p.Name() + "/" + m.ID; full != skip {
 				return full

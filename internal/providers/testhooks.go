@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"time"
+
 	"net/http"
 	"net/url"
 )
@@ -61,4 +63,14 @@ func (r redirectRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.URL.Scheme, req.URL.Host = r.target.Scheme, r.target.Host
 	return http.DefaultTransport.RoundTrip(req)
+}
+
+// SetListWaitForTest changes how long a listing waits for each provider and
+// returns a func restoring it.
+func SetListWaitForTest(d time.Duration) (restore func()) {
+	fetchMu.Lock()
+	prev := listWait
+	listWait = d
+	fetchMu.Unlock()
+	return func() { fetchMu.Lock(); listWait = prev; fetchMu.Unlock() }
 }

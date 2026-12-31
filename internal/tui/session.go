@@ -39,37 +39,10 @@ func (t *TUI) autoConnect(ctx context.Context) error {
 	var model, thinking string
 	var subscription bool
 
-	models, err := t.client.ListModels()
-	switch {
-	case err != nil:
-		warnings = append(warnings, "Failed to reach server. Is harness running?")
-	case len(models) == 0:
-		warnings = append(warnings, "No active providers. Use /connect to add one.")
-	default:
-		available := map[string]bool{}
-		for _, m := range models {
-			if m.Model != "" {
-				available[m.Model] = true
-			}
-		}
-
-		var settingsModel, settingsThinking string
-		if s, err := t.client.GetSettings(); err == nil {
-			settingsModel = s.ActiveModel
-			settingsThinking = s.ThinkingLevel
-		}
-
-		switch {
-		case settingsModel != "" && available[settingsModel]:
-			model = settingsModel
-		default:
-			if settingsModel != "" {
-				warnings = append(warnings, fmt.Sprintf("Model '%s' not available. Using first active model.", settingsModel))
-			}
-			model = models[0].Model
-		}
-		thinking = settingsThinking
-
+	var models []client.Model
+	if t.resumeID == "" { // a resumed session brings its own model
+		start := t.chooseModel()
+		model, thinking, models, warnings = start.model, start.thinking, start.models, start.warnings
 	}
 
 	// An explicit --model is THE model, used exactly as given and decided in exactly one place —
@@ -95,7 +68,14 @@ func (t *TUI) autoConnect(ctx context.Context) error {
 	// cannot be honored the process fails (see above): a task meant for THAT conversation must not
 	// run in a fresh one.
 	if t.resumeID != "" {
+		stop := t.waitNotice(func() string {
+			if s, err := t.client.GetSession(t.resumeID); err == nil {
+				return providerOf(s.Model)
+			}
+			return ""
+		})
 		sess, err := t.client.ResumeSession(t.resumeID, t.channelOptions()...)
+		stop()
 		if err != nil {
 			return fmt.Errorf("resume session %s: %w", t.resumeID, err)
 		}
@@ -103,7 +83,10 @@ func (t *TUI) autoConnect(ctx context.Context) error {
 		// worked until the server said so.
 		model, thinking = sess.Model, sess.Thinking
 		if t.overrideModel != "" && t.overrideModel != model {
-			if _, err := t.client.ExecCommand(sess.ID, "model", map[string]any{"model": t.overrideModel}); err != nil {
+			stop := t.waitNotice(func() string { return providerOf(t.overrideModel) })
+			_, err := t.client.ExecCommand(sess.ID, "model", map[string]any{"model": t.overrideModel})
+			stop()
+			if err != nil {
 				t.client.CloseSession(sess.ID) //nolint:errcheck — release it untouched; the error below is the point
 				return fmt.Errorf("switch session %s to model %s: %w", sess.ID, t.overrideModel, err)
 			}
@@ -145,7 +128,9 @@ func (t *TUI) autoConnect(ctx context.Context) error {
 	}
 
 	// Create new session.
+	stop := t.waitNotice(func() string { return providerOf(model) })
 	sess, err := t.client.CreateSession(model, cwd, "", t.channelOptions()...)
+	stop()
 	if err != nil {
 		if t.overrideModel != "" || len(t.channels) > 0 {
 			// The person chose this model and it cannot be used: not a warning, not a different
@@ -172,6 +157,9 @@ func (t *TUI) autoConnect(ctx context.Context) error {
 		thinking = t.overrideThinking
 	}
 	t.withView(func() { t.isSubscription = subscription })
+	if t.overrideModel != "" {
+		defer func() { t.refreshSubscriptionFlag(); t.updateInfo() }() // no models were listed to know it
+	}
 	t.switchView(sess.ID, model, thinking, sess.MaxIterations, sess.Channels, sess.Subagents)
 	t.setTasks(sess.Tasks)
 	t.addRaw(t.welcomeBanner(warnings...))

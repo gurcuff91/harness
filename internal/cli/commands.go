@@ -38,7 +38,11 @@ func RunProviders(ctx context.Context, ad *admin.Admin, output string) error {
 					cred = " api_key"
 				}
 			}
-			fmt.Printf("%-20s %-8s %s (%d models)\n", p.Name, status, cred, p.ModelCount)
+			models := fmt.Sprintf("%d models", p.ModelCount)
+			if p.Error != "" {
+				models = p.Error
+			}
+			fmt.Printf("%-20s %-8s %s (%s)\n", p.Name, status, cred, models)
 		}
 	}
 	return nil

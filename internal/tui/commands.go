@@ -538,12 +538,13 @@ func (t *TUI) providerIsSubscription(name string) bool {
 // refreshSubscriptionFlag updates t.isSubscription for the current model so the
 // footer's "(sub)" tag stays accurate after a /model change.
 func (t *TUI) refreshSubscriptionFlag() {
-	models, err := t.client.ListModels()
+	model := t.view().model
+	models, err := t.client.ListProviderModels(providerOf(model)) // only its own provider: no other can hold this
 	if err != nil {
 		return
 	}
 	for _, m := range models {
-		if m.Model == t.view().model {
+		if m.Model == model {
 			t.withView(func() { t.isSubscription = m.IsSubscription })
 			return
 		}

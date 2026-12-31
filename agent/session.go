@@ -1690,7 +1690,7 @@ func (s *Session) refreshProviderLocked() error {
 	s.provider = current
 	s.loadModelMeta(s.modelID)
 	if current.ModelMeta(s.modelID) == nil && len(current.Models()) == 0 {
-		_, _ = current.FetchModels()
+		_, _ = providers.WaitModels(context.Background(), current)
 	}
 	return nil
 }

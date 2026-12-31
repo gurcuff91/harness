@@ -27,6 +27,8 @@ $ harness "fix the failing test in ./agent"
 
 Without `--model`, the model saved in settings is used, then the first available one.
 
+Only the provider of that model is waited for; the others load behind. If it does not answer in 5 seconds, the TUI opens on the first available model and tells you; your saved default does not change. With `--model` or `--resume` it waits up to 30 seconds for the one you asked for, and shows `Waiting for <provider>…` meanwhile.
+
 ### A first message on the command line
 
 Anything after the flags is joined into a first message that is submitted as soon as the session is ready:
@@ -103,7 +105,7 @@ Typing `/` opens the command palette; matches are ranked (name starts with the f
 
 | Command | Effect |
 | --- | --- |
-| `/model <provider/model>` | Switch the session's model. |
+| `/model <provider/model>` | Switch the session's model. A provider with no models right now is listed with the reason (`loading`, `not responding`, or its error) and cannot be chosen. |
 | `/thinking <level>` | Set the thinking level: `off`, `low`, `medium`, `high`, `xhigh`, `max`. |
 | `/rename <name>` | Rename the session. |
 | `/max-iter <n>` | Iteration limit per turn for this session (1 to 1000). |

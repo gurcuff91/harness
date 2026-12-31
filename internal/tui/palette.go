@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -229,6 +230,9 @@ func (p *paletteController) enterRoot(item components.SelectItem) {
 
 // enterSub processes Enter on a level-2 item.
 func (p *paletteController) enterSub(item components.SelectItem) {
+	if item.Disabled {
+		return
+	}
 	parent := p.curParent()
 	token := item.Value
 	if item.ID != "" {
@@ -263,6 +267,9 @@ func (p *paletteController) onTab() {
 			p.close()
 		}
 		p.tui.tui.RequestRender(false)
+		return
+	}
+	if sel.Disabled {
 		return
 	}
 	// Level 2 → prefill "/parent token" in the editor.
@@ -351,6 +358,8 @@ func (t *TUI) getSubItems(cmd string) []components.SelectItem {
 		return t.providersByActive(true)
 	case "resume", "delete":
 		return t.sessionsForCWD(true)
+	case "model":
+		return t.modelItems()
 	}
 	for _, c := range t.sessionCmds {
 		if c.Name != cmd {
@@ -367,6 +376,35 @@ func (t *TUI) getSubItems(cmd string) []components.SelectItem {
 		}
 	}
 	return nil
+}
+
+// modelItems are the models that can be used right now, and after them the
+// providers that have none, with the reason. Asked when the list opens: a slow
+// provider's models may have arrived since the session began.
+func (t *TUI) modelItems() []components.SelectItem {
+	cmds, err := t.client.ListCommands(t.view().sessionID)
+	if err != nil {
+		cmds = t.sessionCmds
+	}
+	var items []components.SelectItem
+	for _, c := range cmds {
+		if c.Name != "model" || len(c.Params) == 0 {
+			continue
+		}
+		p := c.Params[0]
+		for _, v := range p.Values {
+			items = append(items, components.SelectItem{Value: v, Label: v})
+		}
+		down := make([]string, 0, len(p.Unavailable))
+		for name := range p.Unavailable {
+			down = append(down, name)
+		}
+		sort.Strings(down)
+		for _, name := range down {
+			items = append(items, components.SelectItem{Value: name, Label: name, Description: p.Unavailable[name], Disabled: true})
+		}
+	}
+	return items
 }
 
 // providersByActive lists providers filtered by active state. When active is

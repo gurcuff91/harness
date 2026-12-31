@@ -21,6 +21,7 @@ type SelectItem struct {
 	Description string // optional right-column hint
 	ID          string // hidden internal id (e.g. session id); not displayed
 	Flag        bool   // generic per-item flag (e.g. provider is a subscription)
+	Disabled    bool   // shown for information, cannot be chosen
 }
 
 // SelectList is an interactive, filterable selection list with keyboard

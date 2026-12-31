@@ -339,7 +339,7 @@ const openAPISpecTemplate = `{
       "get": {
         "tags": ["models"],
         "summary": "List models",
-        "description": "The model registry: every model of every active provider with its capabilities, pricing and provenance (see the Model schema). An active provider whose model fetch fails simply contributes nothing here — GET /api/providers reports why (its 'error' field), and ?provider= turns it into an error response.",
+        "description": "The model registry: every model of every active provider with its capabilities, pricing and provenance (see the Model schema). An active provider whose model fetch fails, or that does not answer within 5 seconds, simply contributes nothing here — GET /api/providers reports why (its 'error' field, e.g. not responding), and ?provider= waits for it (up to 30 seconds) and turns a failure into an error response. A late answer is there in a later call. When no provider has answered in time, the call waits for the first that does.",
         "operationId": "listModels",
         "parameters": [
           { "name": "provider", "in": "query", "required": false, "description": "Restrict to one provider. With it, a problem is reported instead of hidden: 404 unknown provider, 409 not connected, 502 its model fetch failed (with the provider's own message).", "schema": { "type": "string" } }
@@ -1025,7 +1025,8 @@ const openAPISpecTemplate = `{
           "name":     { "type": "string" },
           "type":     { "type": "string" },
           "required": { "type": "boolean" },
-          "values":   { "type": "array", "items": { "type": "string" } }
+          "values":   { "type": "array", "items": { "type": "string" } },
+          "unavailable": { "type": "object", "additionalProperties": { "type": "string" }, "description": "model command only: why each active provider missing from values has no models right now (loading, not responding, or its own error), by provider name. The call never waits for a provider." }
         }
       },
       "ExecCommandRequest": {

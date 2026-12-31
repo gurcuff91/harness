@@ -79,7 +79,19 @@ func find(name string) providers.Provider {
 // could not produce them, the error. Providers run concurrently and results
 // keep registry order. An unknown name yields an empty result (no error): use
 // Models/Model for the distinguished errors.
+//
+// Over several providers it waits at most 5 s for each: one that has not
+// answered has Err "not responding", and its models are there in a later call.
+// The one named is waited for as long as its own request takes.
 func (p *Providers) ListModels(provider string) []ProviderModels {
+	return p.listModels(context.Background(), provider)
+}
+
+func (p *Providers) listModels(ctx context.Context, provider string) []ProviderModels {
+	fetch := providers.ModelsSoon
+	if provider != "" {
+		fetch = providers.WaitModels
+	}
 	all := providers.All() // snapshot: safe while providers are (un)registered
 	if provider != "" {
 		var one []providers.Provider
@@ -101,34 +113,63 @@ func (p *Providers) ListModels(provider string) []ProviderModels {
 			if pm.Active = pr.IsActive(); !pm.Active {
 				return
 			}
-			models := pr.Models()
-			if len(models) == 0 {
-				var err error
-				if models, err = pr.FetchModels(); err != nil {
-					pm.Err = err
-					return
-				}
+			models, err := fetch(ctx, pr)
+			if err != nil {
+				pm.Err = err
+				return
 			}
-			dialect := pr.Dialect()
-			for _, m := range models {
-				pm.Models = append(pm.Models, types.ModelListing{
-					Provider:  pr.Name(),
-					Model:     pr.Name() + "/" + m.ID,
-					Dialect:   dialect,
-					ModelMeta: m,
-				})
-			}
+			pm.Models = listings(pr, models)
 		}()
 	}
 	wg.Wait()
 	return out
 }
 
-// List returns every registered provider.
+func listings(pr providers.Provider, models []types.ModelMeta) []types.ModelListing {
+	dialect := pr.Dialect()
+	var out []types.ModelListing
+	for _, m := range models {
+		out = append(out, types.ModelListing{
+			Provider:  pr.Name(),
+			Model:     pr.Name() + "/" + m.ID,
+			Dialect:   dialect,
+			ModelMeta: m,
+		})
+	}
+	return out
+}
+
+// firstToAnswer waits for the providers that were not responding and returns the
+// models of the first one that has some (nil when none does).
+func firstToAnswer(ctx context.Context, pms []ProviderModels) []types.ModelListing {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	answers, waiting := make(chan []types.ModelListing, len(pms)), 0
+	for _, pm := range pms {
+		pr := find(pm.Provider)
+		if !errors.Is(pm.Err, providers.ErrNotResponding) || pr == nil {
+			continue
+		}
+		waiting++
+		go func() {
+			models, _ := providers.WaitModels(ctx, pr)
+			answers <- listings(pr, models)
+		}()
+	}
+	for ; waiting > 0; waiting-- {
+		if l := <-answers; len(l) > 0 {
+			return l
+		}
+	}
+	return nil
+}
+
+// List returns every registered provider. One that did not answer within 5 s has
+// Error "not responding".
 func (p *Providers) List(ctx context.Context) ([]ProviderInfo, error) {
 	providers.EnsureRegistry()
 	byName := map[string]ProviderModels{}
-	for _, pm := range p.ListModels("") {
+	for _, pm := range p.listModels(ctx, "") {
 		byName[pm.Provider] = pm
 	}
 	list := []ProviderInfo{}
@@ -160,11 +201,12 @@ func (p *Providers) List(ctx context.Context) ([]ProviderInfo, error) {
 }
 
 // Models lists the models of every active provider, flat — a provider that
-// fails contributes nothing — or, when provider is not "", of that one provider
+// fails or has not answered within 5 s contributes nothing, but when none has
+// answered it waits for the first that does — or, when provider is not "", of that one provider
 // with the errors the unfiltered call hides: ErrNotFound (unknown provider,
 // 404), ErrNotConnected (409), ErrUpstream (its model fetch failed, 502).
 func (p *Providers) Models(ctx context.Context, provider string) ([]types.ModelListing, error) {
-	pms := p.ListModels(provider)
+	pms := p.listModels(ctx, provider)
 	if provider != "" {
 		if err := checkListing(provider, pms); err != nil {
 			return nil, err
@@ -173,6 +215,9 @@ func (p *Providers) Models(ctx context.Context, provider string) ([]types.ModelL
 	list := []types.ModelListing{}
 	for _, pm := range pms {
 		list = append(list, pm.Models...)
+	}
+	if len(list) == 0 && provider == "" {
+		list = append(list, firstToAnswer(ctx, pms)...)
 	}
 	return list, nil
 }
@@ -192,7 +237,7 @@ func checkListing(name string, pms []ProviderModels) error {
 // Model returns one model of a provider by its provider-local id. ErrNotFound
 // for an unknown provider or model, ErrNotConnected, ErrUpstream as Models.
 func (p *Providers) Model(ctx context.Context, provider, id string) (types.ModelListing, error) {
-	pms := p.ListModels(provider)
+	pms := p.listModels(ctx, provider)
 	if err := checkListing(provider, pms); err != nil {
 		return types.ModelListing{}, err
 	}
