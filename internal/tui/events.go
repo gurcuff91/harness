@@ -196,7 +196,7 @@ func (t *TUI) consumeEvents(ctx context.Context, events <-chan client.Event) {
 					b.SetText(t.toolHeader(name, toolArgs))
 				}
 				if q, ok := questionBlock(name, toolArgs); ok {
-					// The question itself, in place of a tool header; its result
+					// The question and its answers, in place of the arguments; its result
 					// ("delivered") says nothing to the person.
 					asked[toolID] = true
 					if b := t.toolArgs[toolID]; b != nil {
@@ -373,7 +373,8 @@ func (t *TUI) consumeEvents(ctx context.Context, events <-chan client.Event) {
 }
 
 // questionBlock is how a question of the agent (the Ask tool) is shown: the
-// question and its numbered answers, live and in a reloaded history. ok is false
+// tool's name, as in every header and while it streams, the question and its
+// numbered answers, live and in a reloaded history. ok is false
 // for any other tool and for arguments the tool refuses (shown as a failed call).
 func questionBlock(name, argsJSON string) (string, bool) {
 	if name != types.AskTool {
@@ -385,7 +386,7 @@ func questionBlock(name, argsJSON string) (string, bool) {
 	}
 	colorFn, icon := toolStyle(name)
 	var b strings.Builder
-	b.WriteString(colorFn(ansi.Bold+icon) + " " + ansi.Bold + q.Question + ansi.Reset)
+	b.WriteString(colorFn(ansi.Bold+icon+" "+name) + " " + ansi.Bold + q.Question + ansi.Reset)
 	for i, o := range q.Options {
 		b.WriteString("\n  " + colorFn(fmt.Sprintf("%d.", i+1)) + " " + o)
 	}

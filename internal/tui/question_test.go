@@ -18,7 +18,7 @@ func shown(tu *TUI) string { return ansi.StripEscapes(strings.Join(tu.history.Re
 // The question and its numbered answers are shown, live and in a reloaded
 // history alike, without the tool's own result.
 func TestAQuestionIsShownWithItsAnswers(t *testing.T) {
-	const want = "? Which name?\n  1. GetUser\n  2. LoadUser"
+	const want = "? Ask Which name?\n  1. GetUser\n  2. LoadUser"
 	live := newTestTUIForEvents()
 	ch := feed([]client.Event{
 		{Type: "turn_start"},

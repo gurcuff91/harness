@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.148.2] - 2026-12-30
+
+### Fixed — the TUI kept the name `Ask` only while the question was being written
+- The header read `? Ask …` while streaming and lost the name once complete (`? Coffee or tea?`). It now stays, like every other tool's: `? Ask Coffee or tea?`, with the numbered options below, live and after `/resume`.
+
 ## [0.148.1] - 2026-12-30
 
 ### Fixed — the summary was missing at the iteration limit
