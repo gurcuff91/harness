@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.148.1] - 2026-12-30
+
+### Fixed — the summary was missing at the iteration limit
+- **The problem, reported in use:** at the iteration limit the person saw only "how do we go on?" with its options, without what was done and what was left. 0.148.0 accepted a question alone as a complete answer, and claude-sonnet-5-5, which had not been measured, always answered that way.
+- **Now** the summary always comes before the question. If the model asks without having written it, the question is kept, the model is asked for the summary alone (one more request, only in that case), and the question is shown right after it, once.
+- The prompt has its three parts again: (1) what was completed, with its results, (2) what is left, (3) how to go on.
+- If the summary cannot be obtained, the question is still shown.
+- **Measured** at the limit, with a task that reads two news files, 12 runs per model:
+
+| Summary written | 0.148.0 | 0.148.1 |
+|---|---|---|
+| claude-sonnet-5-5 | 0/12 | 12/12 |
+| claude-haiku-5-5 | 12/12 | 12/12 |
+| MiniMax-M2.7 | 12/12 | 12/12 |
+
+- Better wording alone did not fix it: sonnet stayed at 0/12, which is why the question is kept by the code. The question itself came in 35 of the 36 runs with 0.148.1; in the other one MiniMax wrote only the summary.
+
 ## [0.148.0] - 2026-12-30
 
 ### Added — `Ask`: the agent asks you with suggested answers

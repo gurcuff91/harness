@@ -36,6 +36,21 @@ func (s *Session) asked(resp *types.Response, results []types.ToolResult) string
 	return strings.Join(out, "\n\n")
 }
 
+// questionIn is the first call of an answer that asks a valid question.
+func (s *Session) questionIn(resp *types.Response) (types.ToolCall, bool) {
+	if !s.agent.askEnabled() {
+		return types.ToolCall{}, false
+	}
+	for _, c := range resp.ToolCalls {
+		if c.Name == tools.ToolAsk {
+			if _, err := types.ParseQuestion(c.Input); err == nil {
+				return c, true
+			}
+		}
+	}
+	return types.ToolCall{}, false
+}
+
 // withQuestion is a turn's final text when it ended with a question: a caller
 // that only gets text (PromptAndWait, POST /ask) must not lose it.
 func withQuestion(text, question string) string {

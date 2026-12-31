@@ -95,10 +95,24 @@ const maxIterationsPrompt = "You've reached the maximum number of tool calls all
 // tool: the question goes through it, so the person gets the ways to go on as
 // suggested answers.
 const maxIterationsAskPrompt = "You've reached the maximum number of tool calls allowed for this turn. " +
-	"Write a short summary of (1) what you have completed so far and (2) what still needs to be done. " +
-	"Then end by calling Ask, the only tool left: one question on how to go on, with 2 to 4 short options (a few words each) that fit this work. " +
+	"Please summarize: (1) what you have completed so far, with its results, (2) what still needs to be done, " +
+	"and (3) ask the user how to go on.\n\n" +
+	"Write (1) and (2) first, as your normal message: the person has not seen what your tools returned, only what you write. " +
+	"Then do (3) by calling Ask, the only tool left: one question, with 2 to 4 short options (a few words each) that fit this work. " +
 	"The first option continues from where you stopped; the others are real alternatives (another order, a smaller scope, leaving it here). " +
 	"If nothing is left to do, say so and do not ask. Write it all in the person's language."
+
+// toolWithoutSummary is what the model gets when, at the iteration limit, it
+// calls a tool without having written the summary.
+const toolWithoutSummary = "Not done: you wrote no summary, so the person would see nothing of your work. " +
+	"Write it now as text: (1) what you have completed so far, with its results, and (2) what still needs to be done."
+
+// askKeptForSummary is what it gets when that tool was a good Ask: the question
+// is kept and shown after the summary, which it writes with no tool left.
+// Telling it to write first is not enough: claude-sonnet-5-5 asked without a
+// summary in 36 answers of 36.
+const askKeptForSummary = "Your question is kept and will be shown right after your summary, which is missing: the person has not seen what your tools returned, only what you write. " +
+	"Write only the summary now, as text: (1) what you have completed so far, with its results, and (2) what still needs to be done. Do not repeat the question."
 
 // askSection is the "## Asking the person" part of a session's system prompt,
 // gated on the Ask tool: when to ask and how to write the options. The rules

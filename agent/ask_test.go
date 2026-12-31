@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gurcuff91/harness/agent/resources"
 	"github.com/gurcuff91/harness/agent/store"
@@ -202,7 +203,6 @@ func TestAtTheIterationLimitTheModelAsksHowToGoOn(t *testing.T) {
 		want string
 	}{
 		"summary and question":  {askStep{"Half done.", []types.ToolCall{call("a1", "Ask", askArgs)}}, "Half done.\n\nWhich name?\n\n1. GetUser\n2. LoadUser"},
-		"question alone":        {askStep{"", []types.ToolCall{call("a1", "Ask", askArgs)}}, "Which name?\n\n1. GetUser\n2. LoadUser"},
 		"summary alone":         {askStep{text: "Half done."}, "Half done."},
 		"summary, refused call": {askStep{"Half done.", []types.ToolCall{call("a1", "Ask", `{}`)}}, "Half done."},
 	} {
@@ -223,6 +223,65 @@ func TestAtTheIterationLimitTheModelAsksHowToGoOn(t *testing.T) {
 	}
 }
 
+// The person has not seen the tools' results. A question without the summary
+// before it is kept: the model is asked for the summary with no tool to call,
+// and the question is shown after it, once.
+func TestAtTheIterationLimitTheSummaryComesBeforeTheQuestion(t *testing.T) {
+	loop := askStep{"", []types.ToolCall{call("i1", "SessionInfo", `{}`)}}
+	bare := func(id string) askStep { return askStep{"", []types.ToolCall{call(id, "Ask", askArgs)}} }
+	const question = "Which name?\n\n1. GetUser\n2. LoadUser"
+	for name, tc := range map[string]struct {
+		steps []askStep
+		want  string
+	}{
+		"then the summary":         {[]askStep{bare("a1"), {text: "Half done."}}, "Half done.\n\n" + question},
+		"blank text is no summary": {[]askStep{{"\n", bare("a1").calls}, {text: "Half done."}}, "Half done.\n\n" + question},
+		"it asks again as well":    {[]askStep{bare("a1"), {"Half done.", bare("a2").calls}}, "Half done.\n\n" + question},
+		"never a summary":          {[]askStep{bare("a1"), bare("a2"), bare("a3")}, question},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := runAsk(t, AgentOptions{EnableAsk: true, MaxIterations: 2}, append([]askStep{loop}, tc.steps...)...)
+			if r.err != nil || r.text != tc.want {
+				t.Fatalf("text = %q, %v; want %q", r.text, r.err, tc.want)
+			}
+			// What the person sees, in order: the summary, then one question.
+			seen, limit := "", false
+			for _, e := range r.events {
+				switch {
+				case e.Type == types.EventMaxIterationsReached:
+					limit = true
+				case limit && e.Type == types.EventStreamTextDelta && strings.TrimSpace(e.Delta) != "":
+					seen += "text "
+				case limit && e.ToolName == "Ask":
+					seen += map[types.EventType]string{types.EventToolStart: "tool_start ", types.EventToolCall: "tool_call ", types.EventToolResult: "tool_result "}[e.Type]
+				}
+			}
+			want := "tool_start tool_call tool_result "
+			if tc.want != question {
+				want = "text " + want
+			}
+			if seen != want {
+				t.Errorf("events = %q, want %q", seen, want)
+			}
+			stored := 0
+			for _, m := range r.sess.AllMessages() {
+				for _, p := range m.Parts {
+					if p.ToolCall != nil && p.ToolCall.Name == "Ask" {
+						stored++
+					}
+				}
+			}
+			if stored != 1 {
+				t.Errorf("%d questions in the history, want 1", stored)
+			}
+			if tools := r.p.reqs[2].Tools; len(tools) != 0 {
+				t.Errorf("the summary was requested with tools: %v", tools)
+			}
+			everyCallHasItsResult(t, r.sess)
+		})
+	}
+}
+
 // A model with a history full of tool calls may make one more at the limit: a
 // tool that request did not offer never runs, and the model is told and answers.
 func TestAtTheIterationLimitNoOtherToolRuns(t *testing.T) {
@@ -235,7 +294,7 @@ func TestAtTheIterationLimitNoOtherToolRuns(t *testing.T) {
 	}{
 		"then it asks":        {true, []askStep{{"", []types.ToolCall{call("b1", "Write", `{"path":"x.txt","content":"x"}`)}}, {"Half done.", []types.ToolCall{call("a1", "Ask", askArgs)}}}, "Half done.\n\nWhich name?\n\n1. GetUser\n2. LoadUser", false},
 		"without Ask, too":    {false, []askStep{{"", []types.ToolCall{call("b1", "Write", `{"path":"x.txt","content":"x"}`)}}, {text: "Half done."}}, "Half done.", false},
-		"a refused Ask alone": {true, []askStep{{"", []types.ToolCall{call("a1", "Ask", `{}`)}}, {"", []types.ToolCall{call("a2", "Ask", askArgs)}}}, "Which name?\n\n1. GetUser\n2. LoadUser", false},
+		"a refused Ask alone": {true, []askStep{{"", []types.ToolCall{call("a1", "Ask", `{}`)}}, {"Half done.", []types.ToolCall{call("a2", "Ask", askArgs)}}}, "Half done.\n\nWhich name?\n\n1. GetUser\n2. LoadUser", false},
 		"it never gives in": {true, []askStep{
 			{"", []types.ToolCall{call("b1", "Write", `{"path":"x.txt","content":"x"}`)}}, {"", []types.ToolCall{call("b2", "Write", `{"path":"x.txt","content":"x"}`)}},
 			{"", []types.ToolCall{call("b3", "Write", `{"path":"x.txt","content":"x"}`)}}, {text: "too late"}}, "", true},
@@ -251,6 +310,22 @@ func TestAtTheIterationLimitNoOtherToolRuns(t *testing.T) {
 			everyCallHasItsResult(t, r.sess)
 		})
 	}
+}
+
+// The summary request fails for good: the kept question still says how to go on.
+func TestAtTheIterationLimitAKeptQuestionSurvivesAFailedSummary(t *testing.T) {
+	old := llmRetryBackoff
+	llmRetryBackoff = func(int) time.Duration { return time.Millisecond }
+	t.Cleanup(func() { llmRetryBackoff = old })
+	steps := []askStep{{"", []types.ToolCall{call("i1", "SessionInfo", `{}`)}}, {"", []types.ToolCall{call("a1", "Ask", askArgs)}}}
+	for range 20 {
+		steps = append(steps, askStep{}) // empty completions
+	}
+	r := runAsk(t, AgentOptions{EnableAsk: true, MaxIterations: 2}, steps...)
+	if r.err != nil || r.text != "Which name?\n\n1. GetUser\n2. LoadUser" {
+		t.Errorf("text = %q, %v", r.text, r.err)
+	}
+	everyCallHasItsResult(t, r.sess)
 }
 
 func TestAtTheIterationLimitWithoutAskNothingChanges(t *testing.T) {

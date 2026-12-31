@@ -24,7 +24,7 @@ Measured with a prototype on v0.147.5, counting well-formed questions:
 
 - `question` is required and `options` has 2 to 4 entries, none empty. Anything else is a tool error: the turn goes on and the model corrects the call.
 - Only a successful `Ask` ends the turn. Results of other tools called in the same step are stored as always.
-- **At the iteration limit** the summary request offers `Ask` as its only tool, asking for the summary and then a question on how to go on, whose first option is to continue. If the model does not call it, the summary stands as before. Any other tool the model calls there is not run: it gets an error and answers again, at most twice (found while measuring: MiniMax called `Bash` in 6 of 24 runs).
+- **At the iteration limit** the summary request offers `Ask` as its only tool, asking for the summary and then a question on how to go on, whose first option is to continue. The summary always comes first: a question asked without it is kept, the summary is requested alone, and the question is shown after it (v0.148.1). If the model does not call it, the summary stands as before. Any other tool the model calls there is not run: it gets an error and answers again, at most twice (found while measuring: MiniMax called `Bash` in 6 of 24 runs).
 - **No new event.** Frontends use `tool_call` (`tool_name: "Ask"`, `tool_args: {"question","options"}`), which is also in the history as a tool call. `types.ParseQuestion(args)` applies the tool's own validation, so arguments it accepts are exactly the ones that were asked. In another language: a `tool_result` with `is_error` means the question was not asked.
 - `POST /ask` and `PromptAndWait` return text only, so the question (numbered) is appended to it.
 

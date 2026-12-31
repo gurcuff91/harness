@@ -55,6 +55,12 @@ type Session struct {
 	tools        *tools.Registry
 	systemPrompt string
 
+	// The summary at the iteration limit holds its tool events here until it has
+	// text (see emitTool). Only used by the turn's goroutine, under mu.
+	holdTools bool
+	holdAll   bool // hold them also after the text: a kept question follows
+	heldTools []types.Event
+
 	// Pending reconfiguration (Agent.reconfigureSession): a new prompt/tool
 	// set, swapped in by promptSync at the start of the NEXT turn — never
 	// mid-turn, since promptSync holds s.mu for the whole turn. Guarded by
@@ -2067,7 +2073,44 @@ func (s *Session) runStream(ctx context.Context, req *types.Request) (*types.Res
 	if err != nil {
 		return resp, nil, err
 	}
+	if held := s.heldTools; len(held) > 0 {
+		s.heldTools = nil
+		if s.holdTools {
+			return resp, nil, errNoSummary
+		}
+		for _, e := range held {
+			s.emit(e)
+		}
+	}
 	return s.runPendingTools(ctx, resp, pendingCalls, req.Tools)
+}
+
+// errNoSummary: at the iteration limit, the model called a tool without writing
+// the summary. Nothing of that answer was shown nor run.
+var errNoSummary = errors.New("tool call without a summary")
+
+// dropToolCalls removes an answer's tool calls, never shown nor run.
+func dropToolCalls(resp *types.Response) {
+	resp.ToolCalls = nil
+	parts := resp.Message.Parts[:0:0]
+	for _, p := range resp.Message.Parts {
+		if p.ToolCall == nil {
+			parts = append(parts, p)
+		}
+	}
+	resp.Message.Parts = parts
+}
+
+// emitTool emits an event of a tool call the model is streaming, or holds it
+// while the summary at the iteration limit has no text yet (see
+// requestProgressUpdate): a question shown before the summary cannot be taken
+// back.
+func (s *Session) emitTool(e types.Event) {
+	if s.holdTools {
+		s.heldTools = append(s.heldTools, e)
+		return
+	}
+	s.emit(e)
 }
 
 // handleStreamEvent translates one provider stream event into session events
@@ -2088,6 +2131,9 @@ func (s *Session) handleStreamEvent(se types.StreamEvent, hadThinkingP, hadTextP
 			}
 			s.emit(types.Event{Type: types.EventStreamTextDelta, Delta: se.Delta})
 			hadText = true
+			if !s.holdAll && strings.TrimSpace(se.Delta) != "" {
+				s.holdTools = false // the summary is there: its question may follow
+			}
 
 		case types.StreamToolStart:
 			if hadThinking {
@@ -2098,15 +2144,15 @@ func (s *Session) handleStreamEvent(se types.StreamEvent, hadThinkingP, hadTextP
 				s.emit(types.Event{Type: types.EventStreamTextEnd})
 				hadText = false
 			}
-			s.emit(types.Event{Type: types.EventToolStart, ToolID: se.ToolID, ToolName: se.ToolName})
+			s.emitTool(types.Event{Type: types.EventToolStart, ToolID: se.ToolID, ToolName: se.ToolName})
 
 		case types.StreamToolDelta:
-			s.emit(types.Event{Type: types.EventToolArgsDelta, ToolID: se.ToolID, ToolName: se.ToolName, Delta: se.Delta})
+			s.emitTool(types.Event{Type: types.EventToolArgsDelta, ToolID: se.ToolID, ToolName: se.ToolName, Delta: se.Delta})
 
 		case types.StreamToolEnd:
 			// Emit tool_call event (args finalized) then queue for parallel execution
 			if len(se.ToolArgs) > 0 {
-				s.emit(types.Event{Type: types.EventToolCall, ToolID: se.ToolID, ToolName: se.ToolName, ToolArgs: string(se.ToolArgs)})
+				s.emitTool(types.Event{Type: types.EventToolCall, ToolID: se.ToolID, ToolName: se.ToolName, ToolArgs: string(se.ToolArgs)})
 				pendingCalls = append(pendingCalls, pendingToolCall{
 					toolID:   se.ToolID,
 					toolName: se.ToolName,
@@ -2135,8 +2181,8 @@ func (s *Session) handleStreamEvent(se types.StreamEvent, hadThinkingP, hadTextP
 	}
 }
 
-// maxSummaryCorrections is how many refused calls the summary at the iteration
-// limit answers with another request before giving up.
+// maxSummaryCorrections is how many answers without a summary, at the iteration
+// limit, get another request.
 const maxSummaryCorrections = 2
 
 // errToolWithheld is what the model gets for a tool the request did not offer.
@@ -2331,11 +2377,18 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	// images so the model can see what was just shared. After ~120 iterations
 	// the "current turn" can have accumulated many of them, and this final
 	// call used to send every single one at full size.
+	//
+	// corrections are the answers without a summary and what the model was told:
+	// part of the next request only, never stored nor shown.
+	var corrections []types.Message
+	// kept is a question asked without a summary: it is shown after the summary,
+	// which is then requested with no tool to call.
+	var kept *types.ToolCall
 	buildSummaryReq := func() *types.Request {
 		req := &types.Request{
 			SystemPrompt: s.systemPrompt,
 			Model:        s.modelID,
-			Messages:     withOrigins(stripImages(withoutEmptyAssistant(s.store.Messages()))),
+			Messages:     append(withOrigins(stripImages(withoutEmptyAssistant(s.store.Messages()))), corrections...),
 			Tools:        summaryTools,
 
 			SafetyIdentifier: s.agent.safetyIdentifier(),
@@ -2345,7 +2398,6 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	}
 	req := buildSummaryReq()
 	compactedOnce := false
-	corrections := 0
 
 	// Retry the summary call, same 3-attempts-with-backoff shape
 	// generateCompactionSummary already uses (see its loop) — and for the same
@@ -2377,23 +2429,33 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 			}
 		}
 		var err error
+		// A tool call is held until the summary has text. After the last
+		// correction it goes through: a question alone is better than an error.
+		// With a question already kept, no other call is shown nor run.
+		mayCorrect := len(corrections) < 2*maxSummaryCorrections
+		s.holdTools, s.holdAll, s.heldTools = mayCorrect || kept != nil, kept != nil, nil
 		resp, results, err = s.runStream(ctx, req)
+		s.holdTools, s.holdAll, s.heldTools = false, false, nil
+		if errors.Is(err, errNoSummary) && kept != nil && (!mayCorrect || strings.TrimSpace(resp.Text) != "") {
+			dropToolCalls(resp)
+			err = nil
+		}
+		if errors.Is(err, errNoSummary) {
+			tell := toolWithoutSummary
+			if c, ok := s.questionIn(resp); ok && kept == nil {
+				kept, summaryTools, tell = &c, nil, askKeptForSummary
+			}
+			told := make([]types.ToolResult, 0, len(resp.ToolCalls))
+			for _, c := range resp.ToolCalls {
+				told = append(told, types.ToolResult{ID: c.ID, Output: tell, IsErr: true})
+			}
+			corrections = append(corrections, resp.Message, types.NewToolResultMessage(told))
+			req = buildSummaryReq()
+			attempt = -1 // a new request, with its own attempts
+			continue
+		}
 		if err == nil {
 			lastErr = nil
-			// Only a refused call (another tool, or a malformed Ask), with no
-			// summary and no question: the model reads why and answers again.
-			if resp.Text == "" && len(results) > 0 && s.asked(resp, results) == "" && corrections < maxSummaryCorrections {
-				corrections++
-				if err := s.store.AddMessage(resp.Message); err != nil {
-					return "", err
-				}
-				if err := s.store.AddMessage(types.NewToolResultMessage(results)); err != nil {
-					return "", err
-				}
-				req = buildSummaryReq()
-				attempt = -1 // a new request, with its own attempts
-				continue
-			}
 			break
 		}
 		lastErr = err
@@ -2418,6 +2480,10 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 			req = buildSummaryReq()
 		}
 	}
+	if lastErr != nil && kept != nil {
+		// The summary failed, the question did not: it still says how to go on.
+		resp, results, lastErr = &types.Response{Message: types.NewAssistantToolCallMessage("", "", "", nil)}, nil, nil
+	}
 	if lastErr != nil {
 		return "", lastErr
 	}
@@ -2428,6 +2494,20 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	// emit EventError so the user sees something instead of a silent stop.
 	// Checked BEFORE storing: an empty assistant message must never be
 	// persisted (it used to land as {"role":"assistant","parts":null}).
+	if kept != nil && s.asked(resp, results) == "" {
+		c := *kept
+		s.emit(types.Event{Type: types.EventToolStart, ToolID: c.ID, ToolName: c.Name})
+		s.emit(types.Event{Type: types.EventToolCall, ToolID: c.ID, ToolName: c.Name, ToolArgs: string(c.Input)})
+		_, res, err := s.runPendingTools(ctx, resp, []pendingToolCall{{toolID: c.ID, toolName: c.Name, toolArgs: c.Input}}, []types.ToolDef{tools.Ask().Def})
+		if err != nil {
+			return "", err
+		}
+		if len(res) > 0 { // none when the turn was stopped meanwhile
+			resp.ToolCalls = append(resp.ToolCalls, c)
+			resp.Message.Parts = append(resp.Message.Parts, types.ContentPart{ToolCall: &c})
+			results = append(results, res...)
+		}
+	}
 	// A question alone is an answer: the person is told how to go on.
 	question := s.asked(resp, results)
 	if resp.Text == "" && question == "" {
