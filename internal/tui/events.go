@@ -386,7 +386,7 @@ func questionBlock(name, argsJSON string) (string, bool) {
 	}
 	colorFn, icon := toolStyle(name)
 	var b strings.Builder
-	b.WriteString(colorFn(ansi.Bold+icon+" "+name) + " " + ansi.Bold + q.Question + ansi.Reset)
+	b.WriteString(colorFn(ansi.Bold+icon+" "+name) + " " + ansi.Dimmed(q.Question))
 	for i, o := range q.Options {
 		b.WriteString("\n  " + colorFn(fmt.Sprintf("%d.", i+1)) + " " + o)
 	}

@@ -47,6 +47,18 @@ func TestAQuestionIsShownWithItsAnswers(t *testing.T) {
 	}
 }
 
+// The question has the gray of every tool's first argument; the answers, in
+// normal text, are what stands out.
+func TestAQuestionIsDimmedAndItsAnswersAreNot(t *testing.T) {
+	got, ok := questionBlock("Ask", askArgs)
+	if !ok || !strings.Contains(got, ansi.Dimmed("Which name?")) {
+		t.Errorf("the question is not dimmed: %q", got)
+	}
+	if !strings.HasSuffix(got, ansi.Reset+" LoadUser") || strings.Contains(got, ansi.Dimmed("GetUser")) {
+		t.Errorf("the answers must be normal text: %q", got)
+	}
+}
+
 func TestARefusedAskIsShownAsAFailedTool(t *testing.T) {
 	tu := newTestTUIForEvents()
 	args := `{"question":"Which?","options":["one"]}`
