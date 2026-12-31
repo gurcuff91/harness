@@ -73,6 +73,7 @@ func TestAgentWithBoolOptionsSetTheirFlag(t *testing.T) {
 		get  func(agent.AgentOptions) bool
 	}{
 		{"AgentWithScheduler", AgentWithScheduler(), func(o agent.AgentOptions) bool { return o.EnableScheduler }},
+		{"AgentWithAsk", AgentWithAsk(), func(o agent.AgentOptions) bool { return o.EnableAsk }},
 		{"AgentWithWebSearch", AgentWithWebSearch(), func(o agent.AgentOptions) bool { return o.EnableWebSearch }},
 	}
 	for _, c := range cases {

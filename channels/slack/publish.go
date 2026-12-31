@@ -111,6 +111,13 @@ func (p *publisher) handle(parent context.Context, e types.Event) {
 		p.buf.WriteString(e.Delta)
 	case types.EventStreamTextEnd, types.EventToolCall, types.EventMaxIterationsReached:
 		p.flush(ctx)
+		// A question of the agent: its answers numbered. Slack delivers a button
+		// press only to an app with interactivity, and this is a person's account.
+		if e.Type == types.EventToolCall && e.ToolName == types.AskTool {
+			if q, err := types.ParseQuestion([]byte(e.ToolArgs)); err == nil {
+				p.post(ctx, q.Text())
+			}
+		}
 	case types.EventTurnEnd:
 		p.flush(ctx)
 		p.stopTyping()

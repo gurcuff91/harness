@@ -114,6 +114,7 @@ func interactiveOptions(x extras, directives []string) agent.AgentOptions {
 		ResourceLoader:  resources.File(), // the CLI is a coding assistant: it reads the project's AGENTS.md, SYSTEM.md and skills
 		EnableScheduler: x.scheduler,
 		EnableWebSearch: true,
+		EnableAsk:       true, // a person answers here; never in -p
 		MaxIterations:   interactiveMaxIterations,
 		Directives:      directives,
 	}

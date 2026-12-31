@@ -536,10 +536,14 @@ func (t *TUI) replayMessages(messages []types.Message, hidden int) {
 					t.history.Add(components.NewSpacer(1))
 				}
 				t.beginSection("tool")
-				t.history.Add(components.NewRawBlock(t.toolHeader(tc.Name, string(tc.Input))))
+				header, isQuestion := questionBlock(tc.Name, string(tc.Input))
+				if !isQuestion {
+					header = t.toolHeader(tc.Name, string(tc.Input))
+				}
+				t.history.Add(components.NewRawBlock(header))
 				// Pair this call with its result (looked up by id) and render the
 				// result immediately below, so calls and results never drift apart.
-				if tr := resultByID[tc.ID]; tr != nil {
+				if tr := resultByID[tc.ID]; tr != nil && (tr.IsErr || !isQuestion) {
 					t.history.Add(components.NewRawBlock(t.formatToolResult(tr.Output, 0, tr.IsErr)))
 				}
 				t.mu.Unlock()

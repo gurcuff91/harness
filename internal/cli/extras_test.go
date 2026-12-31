@@ -289,6 +289,10 @@ func TestWhatEachAgentIsGiven(t *testing.T) {
 			if tools["WebSearch"] != c.want.webSearch {
 				t.Errorf("tool WebSearch present=%v, want %v", tools["WebSearch"], c.want.webSearch)
 			}
+			// Ask needs a person who can answer: every interactive agent, never -p.
+			if want := strings.HasPrefix(name, "interactive") || strings.HasPrefix(name, "the TUI"); tools["Ask"] != want {
+				t.Errorf("tool Ask present=%v, want %v", tools["Ask"], want)
+			}
 			if got := strings.Contains(prompt, colleagueSection); got != c.want.colleagues {
 				t.Errorf("the system prompt has the Colleagues section = %v, want %v", got, c.want.colleagues)
 			}

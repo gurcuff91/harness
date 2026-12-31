@@ -506,5 +506,8 @@ func (a *Agent) builtinNamesForSession() []string {
 	if a.opts.EnableWebSearch {
 		names = append(names, tools.ToolWebSearch)
 	}
+	if a.opts.EnableAsk {
+		names = append(names, tools.ToolAsk)
+	}
 	return names
 }

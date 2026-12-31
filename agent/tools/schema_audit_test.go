@@ -42,6 +42,7 @@ func allBuiltinTools() []Tool {
 		WriteFile("/tmp"),
 		Edit("/tmp"),
 		Fetch(nil),
+		Ask(),
 		Skill(func(name string) (string, string, error) { return "", "", nil }),
 		MemoWrite(auditMemoryStore{}, "/tmp"),
 		MemoSearch(auditMemoryStore{}, "/tmp"),

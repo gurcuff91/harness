@@ -56,7 +56,7 @@ Everything the binary writes to stdout is a protocol message. Diagnostics go to 
 | `mcp_servers` | MCP servers, as in [MCP servers](../using/mcp.md). |
 | `tools` | Custom tools the **client** implements (below). |
 | `profiles` | Named bundles of `directives` and `tools`, enabled per session. See [Profiles](../sdk/profiles.md). |
-| `enable_scheduler`, `enable_web_search`, `terminal` | As the Go options. |
+| `enable_scheduler`, `enable_web_search`, `enable_ask`, `terminal` | As the Go options. |
 | `channels` | Input channels to register, each `{"type": "slack" \| "telegram" \| "colleagues", "options": {…}}` (`options` is optional and specific to the type). See [Channels](#channels). |
 | `store` | Where sessions live: `{"kind":"file","path":"…"}` (default, `~/.harness/agent/sessions`) or `{"kind":"ephemeral"}` (in memory, never on disk). |
 | `memory` | `{"kind":"sqlite","path":"…"}` or `{"kind":"client"}` ([served by the client](#memory-and-resources-served-by-the-client); no `path`). **Default: no memory**, so it is on only if you ask; omit the field to leave it off. |

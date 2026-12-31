@@ -54,6 +54,15 @@ func replayHistory(c *conn, sessionID string, messages []types.Message) {
 
 			case p.ToolCall != nil:
 				call := p.ToolCall
+				if call.Name == types.AskTool {
+					if q, ok := questionText(string(call.Input)); ok {
+						notify(c, sessionID, sessionUpdate{
+							SessionUpdate: "agent_message_chunk",
+							Content:       ptr(textBlock(q)),
+						})
+						continue
+					}
+				}
 				status := toolStatusCompleted
 				var content []toolCallContent
 				if res, ok := results[call.ID]; ok {

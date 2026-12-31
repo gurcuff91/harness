@@ -41,8 +41,29 @@ func (b *Bot) methodURL(method string) string { return apiBase + "/bot" + b.toke
 
 // Update is one incoming event from getUpdates.
 type Update struct {
-	UpdateID int      `json:"update_id"`
-	Message  *Message `json:"message"`
+	UpdateID      int            `json:"update_id"`
+	Message       *Message       `json:"message"`
+	CallbackQuery *CallbackQuery `json:"callback_query"`
+}
+
+// CallbackQuery is a press of an inline button. Message is the one the button
+// belongs to; one too old for the bot to see comes without its buttons.
+type CallbackQuery struct {
+	ID      string   `json:"id"`
+	From    *User    `json:"from"`
+	Message *Message `json:"message"`
+	Data    string   `json:"data"`
+}
+
+// InlineKeyboard is the rows of buttons under a message.
+type InlineKeyboard struct {
+	Rows [][]InlineButton `json:"inline_keyboard"`
+}
+
+// InlineButton is a button that sends Data (1-64 bytes) back when pressed.
+type InlineButton struct {
+	Text string `json:"text"`
+	Data string `json:"callback_data"`
 }
 
 // Message is a chat message.
@@ -55,6 +76,9 @@ type Message struct {
 	Photo        []PhotoSize `json:"photo"`
 	MediaGroupID string      `json:"media_group_id"`
 	Document     *Document   `json:"document"`
+	// Entities is the text's formatting, kept as it came to edit the message.
+	Entities    json.RawMessage `json:"entities,omitempty"`
+	ReplyMarkup *InlineKeyboard `json:"reply_markup,omitempty"`
 }
 
 // Document is a file sent as a document.
@@ -126,10 +150,13 @@ func (b *Bot) GetMe(ctx context.Context) (*User, error) {
 	return &u, nil
 }
 
+// allowedUpdates is what the poll asks Telegram for: messages and button presses.
+var allowedUpdates = []string{"message", "callback_query"}
+
 // GetUpdates long-polls for messages from offset, up to timeout seconds.
 func (b *Bot) GetUpdates(ctx context.Context, offset, timeout int) ([]Update, error) {
 	raw, err := b.call(ctx, "getUpdates", map[string]any{
-		"offset": offset, "timeout": timeout, "allowed_updates": []string{"message"},
+		"offset": offset, "timeout": timeout, "allowed_updates": allowedUpdates,
 	})
 	if err != nil {
 		return nil, err
@@ -143,11 +170,47 @@ func (b *Bot) GetUpdates(ctx context.Context, offset, timeout int) ([]Update, er
 
 // SendMessage posts text; parseMode "MarkdownV2" or "" (plain).
 func (b *Bot) SendMessage(ctx context.Context, chatID int64, text, parseMode string) error {
+	return b.SendMessageWithButtons(ctx, chatID, text, parseMode, nil)
+}
+
+// SendMessageWithButtons is SendMessage with inline buttons (nil for none).
+func (b *Bot) SendMessageWithButtons(ctx context.Context, chatID int64, text, parseMode string, kb *InlineKeyboard) error {
 	body := map[string]any{"chat_id": chatID, "text": text}
 	if parseMode != "" {
 		body["parse_mode"] = parseMode
 	}
+	if kb != nil {
+		body["reply_markup"] = kb
+	}
 	_, err := b.call(ctx, "sendMessage", body)
+	return err
+}
+
+// AnswerCallback acknowledges a button press (the button shows progress until
+// then), with a short notice for the person when text is not empty.
+func (b *Bot) AnswerCallback(ctx context.Context, id, text string) error {
+	body := map[string]any{"callback_query_id": id}
+	if text != "" {
+		body["text"] = text
+	}
+	_, err := b.call(ctx, "answerCallbackQuery", body)
+	return err
+}
+
+// EditText replaces a message's text and removes its buttons. entities is its
+// formatting (nil for none).
+func (b *Bot) EditText(ctx context.Context, chatID int64, messageID int, text string, entities json.RawMessage) error {
+	body := map[string]any{"chat_id": chatID, "message_id": messageID, "text": text}
+	if len(entities) > 0 {
+		body["entities"] = entities
+	}
+	_, err := b.call(ctx, "editMessageText", body)
+	return err
+}
+
+// RemoveButtons removes a message's buttons and keeps its text.
+func (b *Bot) RemoveButtons(ctx context.Context, chatID int64, messageID int) error {
+	_, err := b.call(ctx, "editMessageReplyMarkup", map[string]any{"chat_id": chatID, "message_id": messageID})
 	return err
 }
 

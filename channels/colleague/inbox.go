@@ -39,6 +39,7 @@ type inbox struct {
 	asker string
 	text  strings.Builder
 	err   string
+	asked bool // the turn ended with a question (the Ask tool)
 }
 
 func newInbox(c *Channel, id string, ln net.Listener, deliver func(agent.Inbound), sessionName func() string) *inbox {
@@ -172,7 +173,7 @@ func (in *inbox) pump() {
 func (in *inbox) handleEvent(e types.Event) {
 	switch e.Type {
 	case types.EventReceivedPrompt, types.EventFollowUpStart:
-		in.asker, in.err = "", ""
+		in.asker, in.err, in.asked = "", "", false
 		in.text.Reset()
 		in.asker = askerOf(e.PromptOrigin())
 	case types.EventStreamTextDelta:
@@ -181,6 +182,15 @@ func (in *inbox) handleEvent(e types.Event) {
 		// The answer is the turn's FINAL text: text before a tool call was
 		// commentary, not the answer.
 		if e.Type == types.EventToolCall {
+			// Except a question (Ask ends the turn): the text before it is the
+			// answer, and the question is part of it.
+			if q, err := types.ParseQuestion([]byte(e.ToolArgs)); e.ToolName == types.AskTool && err == nil {
+				in.text.WriteString("\n\n" + q.Text())
+				in.asked = true
+			}
+			if in.asked {
+				return
+			}
 			in.text.Reset()
 		}
 	case types.EventError:

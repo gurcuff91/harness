@@ -91,6 +91,26 @@ const maxIterationsPrompt = "You've reached the maximum number of tool calls all
 	"Please summarize: (1) what you have completed so far, (2) what still needs to be done, " +
 	"and (3) ask the user if they want you to continue or if they'd like to change direction."
 
+// maxIterationsAskPrompt is maxIterationsPrompt for a session with the Ask
+// tool: the question goes through it, so the person gets the ways to go on as
+// suggested answers.
+const maxIterationsAskPrompt = "You've reached the maximum number of tool calls allowed for this turn. " +
+	"Write a short summary of (1) what you have completed so far and (2) what still needs to be done. " +
+	"Then end by calling Ask, the only tool left: one question on how to go on, with 2 to 4 short options (a few words each) that fit this work. " +
+	"The first option continues from where you stopped; the others are real alternatives (another order, a smaller scope, leaving it here). " +
+	"If nothing is left to do, say so and do not ask. Write it all in the person's language."
+
+// askSection is the "## Asking the person" part of a session's system prompt,
+// gated on the Ask tool: when to ask and how to write the options. The rules
+// were measured (docs/plans/2026-12-30-ask-tool-design.md); measure again before
+// changing them.
+const askSection = "\n\n## Asking the person\n\n" +
+	"When you need the person's decision or data to continue, end your turn by asking with the Ask tool: write your normal message, then call it.\n\n" +
+	"- Only when you cannot continue without the answer; never to close politely (\"anything else?\") nor after a finished task or a report.\n" +
+	"- One question per turn, at the very end. After it your turn is over: the answer arrives as a new prompt.\n" +
+	"- 2 to 4 short options in the person's language, each one readable as the person's own reply. No \"Other\" option: they can always type their own.\n" +
+	"- The answer may be an option, its number (they are shown numbered from 1), or anything else the person writes."
+
 // originSection is the "## Origin" part of EVERY session's system prompt: every
 // prompt reaches the model inside <origin type="…" …> (origin.go), the person's
 // included, so the model can always tell who it is answering and whether that

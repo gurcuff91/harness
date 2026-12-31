@@ -36,12 +36,17 @@ type fakeBotAPI struct {
 	actions int
 	files   map[string][]byte // file_id → content
 	reject  bool              // answer MarkdownV2 with 400
+	// buttons: refuse a message that has them; edits and callback answers seen.
+	rejectButtons bool
+	edits         []map[string]any
+	callbacks     []map[string]any
 }
 
 type sentMsg struct {
 	Chat      int64
 	Text      string
 	ParseMode string
+	Buttons   *InlineKeyboard
 }
 
 const (
@@ -123,12 +128,31 @@ func (f *fakeBotAPI) serve(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write(b)
 			return
 		}
+		var kb struct {
+			ReplyMarkup *InlineKeyboard `json:"reply_markup"`
+		}
+		_ = json.Unmarshal(raw, &kb)
+		if kb.ReplyMarkup != nil && f.rejectButtons {
+			b, _ := json.Marshal(map[string]any{"ok": false, "error_code": 400, "description": "Bad Request: BUTTON_DATA_INVALID"})
+			_, _ = w.Write(b)
+			return
+		}
 		chat, _ := body["chat_id"].(float64)
 		text, _ := body["text"].(string)
 		f.mu.Lock()
-		f.sent = append(f.sent, sentMsg{Chat: int64(chat), Text: text, ParseMode: mode})
+		f.sent = append(f.sent, sentMsg{Chat: int64(chat), Text: text, ParseMode: mode, Buttons: kb.ReplyMarkup})
 		f.mu.Unlock()
 		ok(w, map[string]any{"message_id": 1})
+	case "editMessageText":
+		f.mu.Lock()
+		f.edits = append(f.edits, body)
+		f.mu.Unlock()
+		ok(w, true)
+	case "answerCallbackQuery":
+		f.mu.Lock()
+		f.callbacks = append(f.callbacks, body)
+		f.mu.Unlock()
+		ok(w, true)
 	case "sendChatAction":
 		f.mu.Lock()
 		f.actions++

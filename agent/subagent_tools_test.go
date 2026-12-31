@@ -53,6 +53,7 @@ func TestASubagentNeverHasAToolItsParentDoesNot(t *testing.T) {
 	configs := map[string]AgentOptions{
 		"defaults":            {},
 		"web search":          {EnableWebSearch: true},
+		"ask":                 {EnableAsk: true},
 		"no shell":            {DisallowedTools: []string{tools.ToolBash}},
 		"read only owner":     {DisallowedTools: []string{tools.ToolBash, tools.ToolWrite, tools.ToolEdit}},
 		"no fetch, no read":   {DisallowedTools: []string{tools.ToolFetch, tools.ToolRead}},
@@ -104,13 +105,13 @@ func TestASubagentHasWebSearchExactlyWhenItsParentDoes(t *testing.T) {
 // sub-agents (no recursion), writing memory, managing schedules; and Write and
 // Edit when readonly. A tool of the parent that is not on this list is inherited.
 func TestASubagentKeepsItsOwnRestrictions(t *testing.T) {
-	a, model := directivesTestAgent(t, store.NewInMemoryStore(), AgentOptions{EnableWebSearch: true})
+	a, model := directivesTestAgent(t, store.NewInMemoryStore(), AgentOptions{EnableWebSearch: true, EnableAsk: true})
 	parent, _ := a.NewSession(t.TempDir(), model)
-	if !toolNames(parent)[tools.ToolSubagent] {
-		t.Fatal("the parent should have Subagent")
+	if !toolNames(parent)[tools.ToolSubagent] || !toolNames(parent)[tools.ToolAsk] {
+		t.Fatal("the parent should have Subagent and Ask")
 	}
 	sub := subagentToolsOf(t, parent, false)
-	for _, denied := range []string{tools.ToolSubagent, tools.ToolMemoWrite, tools.ToolMemoDelete, tools.ToolSchedule, tools.ToolScheduleList, tools.ToolScheduleDelete} {
+	for _, denied := range []string{tools.ToolSubagent, tools.ToolAsk, tools.ToolMemoWrite, tools.ToolMemoDelete, tools.ToolSchedule, tools.ToolScheduleList, tools.ToolScheduleDelete} {
 		if sub[denied] {
 			t.Errorf("the sub-agent has %q", denied)
 		}

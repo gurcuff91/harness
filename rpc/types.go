@@ -96,6 +96,7 @@ type Config struct {
 	Tools           []ToolDecl                 `json:"tools,omitempty"`
 	EnableScheduler bool                       `json:"enable_scheduler,omitempty"`
 	EnableWebSearch bool                       `json:"enable_web_search,omitempty"`
+	EnableAsk       bool                       `json:"enable_ask,omitempty"`
 	Terminal        string                     `json:"terminal,omitempty"`
 	// Channels are the input channels to register: {"type": "slack" |
 	// "telegram" | "colleagues", "options": {…}}. One whose credentials are

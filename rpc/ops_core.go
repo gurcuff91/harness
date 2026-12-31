@@ -176,6 +176,7 @@ func (s *Server) buildAgent(cfg Config) (*agent.Agent, []string, error) {
 		MCPServers:      cfg.MCPServers,
 		EnableScheduler: cfg.EnableScheduler,
 		EnableWebSearch: cfg.EnableWebSearch,
+		EnableAsk:       cfg.EnableAsk,
 		Terminal:        cfg.Terminal,
 		Channels:        chans,
 	}

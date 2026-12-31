@@ -26,6 +26,7 @@ var primaryParam = map[string]string{
 	"ScheduleDelete": "slug",
 	"ColleagueAsk":   "colleague",
 	"WebSearch":      "query",
+	"Ask":            "question",
 }
 
 // secondaryPrimaryParam is a SECOND param shown bare (no "key="), right after

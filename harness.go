@@ -259,6 +259,16 @@ func AgentWithWebSearch() AgentOption {
 	return func(o *agent.AgentOptions) { o.EnableWebSearch = true }
 }
 
+// AgentWithAsk enables the built-in Ask tool: when the model needs a decision
+// to continue, it ends its turn with a question and 2 to 4 suggested answers;
+// the answer (one of them or any other text) is an ordinary prompt. The question
+// is the tool_call event (or stored tool call) named "Ask", whose arguments are
+// {"question", "options"}: show it, or the person will not see it. Off by
+// default.
+func AgentWithAsk() AgentOption {
+	return func(o *agent.AgentOptions) { o.EnableAsk = true }
+}
+
 // AgentWithSafetyIdentifier sets the end user's opaque id sent to providers
 // whose API has a safety_identifier field (meta, openai, custom
 // openai-responses); a provider can require it per account. It wins over

@@ -752,6 +752,9 @@
           },
           "type": "array"
         },
+        "enable_ask": {
+          "type": "boolean"
+        },
         "enable_scheduler": {
           "type": "boolean"
         },

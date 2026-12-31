@@ -62,6 +62,8 @@ The session's text is posted to the conversation as it is produced (before each 
 
 For a message inside a thread, the model is instructed to read the thread first with the `SlackMessages` tool before answering, because the message usually refers to what was said above it. A thread is not followed after a reply: later messages in it are delivered only if they mention you.
 
+A [question](../using/tools.md#questions) of the agent is posted with its suggested answers numbered. There are no buttons: Slack delivers a press only to a Slack app, and Harness is connected as your own account.
+
 ## Tools
 
 The model gets these tools while a Slack channel is bound:

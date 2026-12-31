@@ -518,3 +518,14 @@ func TestMiniMaxProxyBodyMatchesSessionRequest(t *testing.T) {
 		t.Errorf("proxy sends reasoning_split=%v, a session sends %v", proxied["reasoning_split"], sess["reasoning_split"])
 	}
 }
+
+// Ask travels under Claude Code's own name, which models call reliably, in both
+// directions; the caller only ever sees Ask.
+func TestAskTravelsAsAskUserQuestionOnClaudeOAuth(t *testing.T) {
+	if got := mapToolNameToCC("Ask"); got != "AskUserQuestion" {
+		t.Errorf("outbound = %q", got)
+	}
+	if got := unmapToolNameFromCC("AskUserQuestion"); got != "Ask" {
+		t.Errorf("inbound = %q", got)
+	}
+}

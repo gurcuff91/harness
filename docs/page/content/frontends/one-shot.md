@@ -116,5 +116,6 @@ On failure nothing is written to the terminal: no banner, no title, no status re
 | `--with-colleagues` / `HARNESS_WITH_COLLEAGUES` | opt-in | never |
 | `--with-scheduler` / `HARNESS_WITH_SCHEDULER` | opt-in | never |
 | WebSearch | always | always |
+| Ask (questions) | always | never |
 
 See [Colleagues](colleagues.md) and [Scheduled prompts](../using/scheduling.md).

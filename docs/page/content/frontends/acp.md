@@ -57,6 +57,7 @@ The agent advertises these capabilities in the handshake:
 - Loading sessions (`session/load`) with a full replay of the history, followed by a usage update, plus `session/resume`, `session/close`, `session/delete` and `session/list`.
 - Images and embedded context (text resources) in prompts.
 - Two session configuration options, `model` and `thinking` (`off`, `low`, `medium`, `high`, `xhigh`, `max`), shown as selectors by the editor.
+- A [question](../using/tools.md#questions) of the agent is shown as message text, with its suggested answers numbered. Reply with a normal message.
 - Edit and Write tool calls are reported with a diff of the file before and after.
 - Cancelling a running prompt (`session/cancel`).
 

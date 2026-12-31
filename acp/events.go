@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/gurcuff91/harness/client"
+	"github.com/gurcuff91/harness/types"
 )
 
 // toolKindByName maps a Harness tool name to its ACP ToolKind category,
@@ -24,6 +25,18 @@ func toolKind(name string) string {
 		return k
 	}
 	return toolKindOther
+}
+
+// questionText is a question of the agent (the Ask tool) as message text, its
+// answers numbered. ACP has nothing for "a question with answers that the next
+// prompt answers", and a client folds tool calls away: as one, the question would
+// be lost. It follows the model's text in the same message, hence the blank line.
+func questionText(args string) (string, bool) {
+	q, err := types.ParseQuestion([]byte(args))
+	if err != nil {
+		return "", false
+	}
+	return "\n\n" + q.Text() + "\n", true
 }
 
 // promptOutcome is what a prompt turn resolved to — carried back through the
@@ -54,6 +67,7 @@ type promptOutcome struct {
 // parallel) don't clobber each other.
 func pumpEvents(c *conn, sessionID string, events <-chan client.Event, stopOnCompactEnd bool) promptOutcome {
 	pendingEdits := map[string]pendingEdit{}
+	asked := map[string]bool{} // tool calls shown as a question
 
 	for evt := range events {
 		switch evt.Type {
@@ -70,6 +84,9 @@ func pumpEvents(c *conn, sessionID string, events <-chan client.Event, stopOnCom
 			})
 
 		case "tool_start":
+			if evt.ToolName == types.AskTool {
+				break // shown whole at tool_call
+			}
 			notify(c, sessionID, sessionUpdate{
 				SessionUpdate: "tool_call",
 				ToolCallID:    evt.ToolID,
@@ -79,6 +96,24 @@ func pumpEvents(c *conn, sessionID string, events <-chan client.Event, stopOnCom
 			})
 
 		case "tool_call":
+			if evt.ToolName == types.AskTool {
+				if q, ok := questionText(evt.ToolArgs); ok {
+					asked[evt.ToolID] = true
+					notify(c, sessionID, sessionUpdate{
+						SessionUpdate: "agent_message_chunk",
+						Content:       ptr(textBlock(q)),
+					})
+					break
+				}
+				// Refused arguments: a failed call like any other.
+				notify(c, sessionID, sessionUpdate{
+					SessionUpdate: "tool_call",
+					ToolCallID:    evt.ToolID,
+					Title:         evt.ToolName,
+					Kind:          toolKind(evt.ToolName),
+					Status:        toolStatusPending,
+				})
+			}
 			if evt.ToolName == "Edit" || evt.ToolName == "Write" {
 				if pre, ok := capturePreEditState(evt.ToolArgs); ok {
 					pendingEdits[evt.ToolID] = pre
@@ -92,6 +127,9 @@ func pumpEvents(c *conn, sessionID string, events <-chan client.Event, stopOnCom
 			})
 
 		case "tool_result":
+			if asked[evt.ToolID] {
+				break
+			}
 			status := toolStatusCompleted
 			if evt.IsError {
 				status = toolStatusFailed

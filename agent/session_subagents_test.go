@@ -786,7 +786,7 @@ func TestBuiltinToolDefinitionsStayUnderTheirBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := New(AgentOptions{Store: store.NewInMemoryStore(), Memory: mem, ResourceLoader: resources.Nil(), EnableScheduler: true, EnableWebSearch: true})
+	a := New(AgentOptions{Store: store.NewInMemoryStore(), Memory: mem, ResourceLoader: resources.Nil(), EnableScheduler: true, EnableWebSearch: true, EnableAsk: true})
 	defer a.Close()
 	var sess *Session
 	reg, _ := a.buildSessionTools("sid", "/w", &sess, &resources.Resources{})
@@ -795,8 +795,8 @@ func TestBuiltinToolDefinitionsStayUnderTheirBudget(t *testing.T) {
 		b, _ := json.Marshal(d)
 		total += len(b)
 	}
-	if n := len(reg.Definitions()); n != 14 {
-		t.Fatalf("%d built-in tools, the budget below is for 14: revisit it", n)
+	if n := len(reg.Definitions()); n != 15 {
+		t.Fatalf("%d built-in tools, the budget below is for 15: revisit it", n)
 	}
 	const budget = 10500
 	if total > budget {

@@ -51,9 +51,9 @@ A thin root package, `harness`, re-exports the essentials. See [Embedding an age
 1. A frontend sends a prompt to a session (`POST /api/sessions/{id}/prompt`). Prompts are queued and processed one at a time.
 2. The session emits `turn_start` and enters the ReAct loop (default limit of 50 iterations, one of them reserved for a closing summary).
 3. Each iteration streams one model response. Text, thinking and tool-call announcements are emitted as they arrive.
-4. If the response has no tool calls, the loop ends. Otherwise all tool calls of the response run in parallel, one goroutine each, and the loop waits for every result before the next iteration. Large outputs are truncated before they enter the history.
+4. If the response has no tool calls, the loop ends. Otherwise all tool calls of the response run in parallel, one goroutine each, and the loop waits for every result before the next iteration. A successful `Ask` call ends the loop: its question waits for the next prompt. Large outputs are truncated before they enter the history.
 5. When context usage reaches 95% of the model's window, the session compacts itself between iterations.
-6. If the iteration budget runs out, the model is asked to summarize its progress and `max_iterations_reached` is emitted. If the turn is cancelled, `stop` is emitted, never `error`.
+6. If the iteration budget runs out, the model is asked to summarize its progress (and, with the `Ask` tool, how to go on) and `max_iterations_reached` is emitted. If the turn is cancelled, `stop` is emitted, never `error`.
 7. `turn_end` is emitted. `loop_start`/`loop_end` and `turn_start`/`turn_end` are always balanced.
 
 Frontends learn about all of this through events:

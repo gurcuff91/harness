@@ -127,7 +127,7 @@ Every tool output is truncated before the model sees it, whichever limit is reac
 a := harness.NewAgent(harness.AgentWithDisallowedTools("Bash", "Write", "Edit"))
 ```
 
-The built-in names are constants in `agent/tools` (`tools.ToolBash`, `ToolRead`, `ToolWrite`, `ToolEdit`, `ToolFetch`, `ToolSkill`, `ToolSubagent`, `ToolMemoWrite`, `ToolMemoSearch`, `ToolMemoDelete`, `ToolSchedule`, `ToolScheduleList`, `ToolScheduleDelete`, `ToolWebSearch`, `ToolSessionInfo`).
+The built-in names are constants in `agent/tools` (`tools.ToolBash`, `ToolRead`, `ToolWrite`, `ToolEdit`, `ToolFetch`, `ToolSkill`, `ToolSubagent`, `ToolMemoWrite`, `ToolMemoSearch`, `ToolMemoDelete`, `ToolSchedule`, `ToolScheduleList`, `ToolScheduleDelete`, `ToolWebSearch`, `ToolSessionInfo`, `ToolAsk`).
 
 > **Note** Sub-agents started by the `Subagent` tool cannot start sub-agents, write memory or manage schedules, and a read-only sub-agent also loses `Write` and `Edit`.
 

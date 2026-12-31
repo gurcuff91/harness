@@ -1094,6 +1094,13 @@ func (s *Session) promptSync(ctx context.Context, fu followUp, first bool) (retT
 			}
 		}
 
+		// Ask delivered a question: the turn is over, with no further model call.
+		// The answer is an ordinary prompt.
+		if q := s.asked(resp, toolResults); q != "" {
+			s.emit(types.Event{Type: types.EventLoopEnd, Loop: i})
+			return withQuestion(resp.Text, q), nil
+		}
+
 		// This iteration ran tools and will loop again — close it so LoopStart and
 		// LoopEnd stay balanced across iterations. The auto-compact check moved
 		// to the TOP of the loop (see the comment there), so the NEXT iteration
@@ -2060,7 +2067,7 @@ func (s *Session) runStream(ctx context.Context, req *types.Request) (*types.Res
 	if err != nil {
 		return resp, nil, err
 	}
-	return s.runPendingTools(ctx, resp, pendingCalls)
+	return s.runPendingTools(ctx, resp, pendingCalls, req.Tools)
 }
 
 // handleStreamEvent translates one provider stream event into session events
@@ -2128,9 +2135,29 @@ func (s *Session) handleStreamEvent(se types.StreamEvent, hadThinkingP, hadTextP
 	}
 }
 
+// maxSummaryCorrections is how many refused calls the summary at the iteration
+// limit answers with another request before giving up.
+const maxSummaryCorrections = 2
+
+// errToolWithheld is what the model gets for a tool the request did not offer.
+var errToolWithheld = errors.New("not run: the tool calls of this turn are used up. Write the answer you were asked for, without this tool")
+
+// withheld reports whether a call names a tool the session has but THIS request
+// did not offer: it must not run. It happens at the iteration limit, where the
+// request offers Ask at most and a model with a history full of Bash calls
+// makes one more (MiniMax, 6 of 24 runs).
+func (s *Session) withheld(name string, offered []types.ToolDef) bool {
+	for _, d := range offered {
+		if d.Name == name {
+			return false
+		}
+	}
+	return s.tools.Get(name).Def.Name != ""
+}
+
 // runPendingTools executes all tool calls collected from one stream in
 // parallel, emitting results as they complete.
-func (s *Session) runPendingTools(ctx context.Context, resp *types.Response, pendingCalls []pendingToolCall) (*types.Response, []types.ToolResult, error) {
+func (s *Session) runPendingTools(ctx context.Context, resp *types.Response, pendingCalls []pendingToolCall, offered []types.ToolDef) (*types.Response, []types.ToolResult, error) {
 	if len(pendingCalls) == 0 {
 		return resp, nil, nil
 	}
@@ -2150,7 +2177,16 @@ func (s *Session) runPendingTools(ctx context.Context, resp *types.Response, pen
 			// The tool's ctx carries the session (agent.SessionID), as a
 			// channel's Listen ctx does for SessionName.
 			toolCtx := context.WithValue(ctx, sessionCtxKey{}, s)
-			output, images, execErr := s.tools.Run(toolCtx, call.toolName, call.toolArgs)
+			var (
+				output  string
+				images  []types.ImageData
+				execErr error
+			)
+			if s.withheld(call.toolName, offered) {
+				execErr = errToolWithheld
+			} else {
+				output, images, execErr = s.tools.Run(toolCtx, call.toolName, call.toolArgs)
+			}
 			dur := time.Since(start)
 			// If ctx was cancelled (Stop), skip emitting — EventStop handles it
 			if ctx.Err() != nil {
@@ -2263,13 +2299,20 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	// Inject summary request into history. Mark it as system-generated so
 	// frontends that replay history (e.g. the TUI on resume) can render it
 	// as a notice instead of as a user message the human never typed.
-	msg := types.NewUserTextMessage(maxIterationsPrompt)
+	//
+	// With the Ask tool, the model writes the summary and asks with it how to go
+	// on: the only tool of this request. Without it, a text-only request.
+	prompt, summaryTools := maxIterationsPrompt, []types.ToolDef(nil)
+	if s.agent.askEnabled() {
+		prompt, summaryTools = maxIterationsAskPrompt, []types.ToolDef{tools.Ask().Def}
+	}
+	msg := types.NewUserTextMessage(prompt)
 	msg.Meta = &types.MessageMeta{IsSystemGenerated: true}
 	if err := s.store.AddMessage(msg); err != nil {
 		return "", err
 	}
 
-	// LLM call with no tools — pure text response.
+	// LLM call with no tools (Ask at most) — a text response.
 	//
 	// Strip inline images from the history first, for exactly the reason
 	// generateCompactionSummary already does (see its own comment): a summary
@@ -2293,7 +2336,7 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 			SystemPrompt: s.systemPrompt,
 			Model:        s.modelID,
 			Messages:     withOrigins(stripImages(withoutEmptyAssistant(s.store.Messages()))),
-			Tools:        nil, // no tools — force text response
+			Tools:        summaryTools,
 
 			SafetyIdentifier: s.agent.safetyIdentifier(),
 		}
@@ -2302,6 +2345,7 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	}
 	req := buildSummaryReq()
 	compactedOnce := false
+	corrections := 0
 
 	// Retry the summary call, same 3-attempts-with-backoff shape
 	// generateCompactionSummary already uses (see its loop) — and for the same
@@ -2321,6 +2365,7 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	const maxSummaryAttempts = 3
 	var (
 		resp    *types.Response
+		results []types.ToolResult
 		lastErr error
 	)
 	for attempt := 0; attempt < maxSummaryAttempts; attempt++ {
@@ -2332,9 +2377,23 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 			}
 		}
 		var err error
-		resp, _, err = s.runStream(ctx, req)
+		resp, results, err = s.runStream(ctx, req)
 		if err == nil {
 			lastErr = nil
+			// Only a refused call (another tool, or a malformed Ask), with no
+			// summary and no question: the model reads why and answers again.
+			if resp.Text == "" && len(results) > 0 && s.asked(resp, results) == "" && corrections < maxSummaryCorrections {
+				corrections++
+				if err := s.store.AddMessage(resp.Message); err != nil {
+					return "", err
+				}
+				if err := s.store.AddMessage(types.NewToolResultMessage(results)); err != nil {
+					return "", err
+				}
+				req = buildSummaryReq()
+				attempt = -1 // a new request, with its own attempts
+				continue
+			}
 			break
 		}
 		lastErr = err
@@ -2369,14 +2428,24 @@ func (s *Session) requestProgressUpdate(ctx context.Context) (string, error) {
 	// emit EventError so the user sees something instead of a silent stop.
 	// Checked BEFORE storing: an empty assistant message must never be
 	// persisted (it used to land as {"role":"assistant","parts":null}).
-	if resp.Text == "" {
+	// A question alone is an answer: the person is told how to go on.
+	question := s.asked(resp, results)
+	if resp.Text == "" && question == "" {
 		return "", fmt.Errorf("model returned an empty summary; conversation capped at %d iterations", s.maxIterations)
 	}
 
 	if err := s.store.AddMessage(resp.Message); err != nil {
 		return "", err
 	}
-
+	// A call without its result would be an orphan the next request replays.
+	if len(results) > 0 {
+		if err := s.store.AddMessage(types.NewToolResultMessage(results)); err != nil {
+			return "", err
+		}
+	}
+	if question != "" {
+		return withQuestion(resp.Text, question), nil
+	}
 	return resp.Text, nil
 }
 

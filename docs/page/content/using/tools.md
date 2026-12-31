@@ -17,6 +17,7 @@ The agent acts through tools. A session has the built-ins below; some appear onl
 | `Edit` | always | Exact text replacement: `old_text` must match one unique region. A single `old_text`/`new_text`, or an `edits` array applied against the original file (edits must not overlap). |
 | `Fetch` | always | HTTP request (GET, HEAD, POST, PUT, PATCH, DELETE) with `headers`, and a body as `body`, `json`, `form` or `files`. `download_to` saves binary responses to disk; `prompt` condenses a text response with an extra model call. Timeout 30 s by default; 4xx/5xx are reported as errors. |
 | `WebSearch` | always in the CLI (opt-in for SDK embedders) | Search the public web: `query`, `limit` (default 5, max 10), `timeout`. Needs a connected provider with a search backend (MiniMax, Ollama Cloud or Synthetic, tried in that order); without one it has nothing to search with. |
+| `Ask` | always in the TUI, `serve` and ACP (opt-in for SDK embedders); never in `-p` nor in a sub-agent | Ask you a question with suggested answers and end the turn. See [Questions](#questions). |
 | `Skill` | at least one skill exists | Load a [skill](skills.md) by name. |
 | `Subagent` | always | Start an autonomous sub-agent on a self-contained task in the background; its answer arrives later as a prompt. See below. |
 | `SessionInfo` | always | Snapshot of this session: id, cwd, name, model, thinking level, version, MCP servers, schedules, OS, terminal, channels, usage. |
@@ -26,6 +27,21 @@ The agent acts through tools. A session has the built-ins below; some appear onl
 | `Slack*`, `Telegram*` | the channel is bound | Tools an input channel brings for its conversation. See [Slack](../frontends/slack.md) and [Telegram](../frontends/telegram.md). |
 
 An SDK embedder can remove built-ins by name through `AgentOptions.DisallowedTools` and add its own with `AgentOptions.Tools`; see [Custom tools](../sdk/tools.md).
+
+## Questions
+
+When the agent needs a decision or a piece of data from you to continue, it ends its turn with `Ask`: a `question` and 2 to 4 `options`, the answers it suggests. **Choosing one is optional.** Your next message is the answer, whatever it says: an option, its number or anything else.
+
+At the iteration limit, the agent summarizes its progress and asks the same way how to go on.
+
+| Where | How a question looks |
+| --- | --- |
+| TUI, ACP, Slack | The question and its options, numbered. |
+| Telegram | One button per option; pressing it sends that answer. |
+| Another agent ([colleagues](../frontends/colleagues.md)) | At the end of the reply, numbered. |
+| Your own client | The `tool_call` event named `Ask`. See [Showing a question](../frontends/server.md#showing-a-question). |
+
+A call with a missing question or a wrong number of options is refused: the model gets the error and corrects it, and the turn goes on.
 
 ## Subagent
 

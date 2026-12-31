@@ -448,16 +448,20 @@ func addLastUserCacheControl(msgs []json.RawMessage) []json.RawMessage {
 // Tool-name mapping for claude-oauth (Claude Code backend).
 //
 // Most harness built-ins already share Claude Code's canonical names
-// (Bash/Read/Write/Edit/Skill) and pass through unchanged. The ONLY built-in
-// whose name differs is Fetch → WebFetch. MCP tools already carry the canonical
+// (Bash/Read/Write/Edit/Skill) and pass through unchanged. The ONLY built-ins
+// whose names differ are Fetch → WebFetch and Ask → AskUserQuestion: under a
+// generic extension name, haiku wrote the Ask call as text 5 times in 40; under
+// Claude Code's own, 0 in 20. MCP tools already carry the canonical
 // mcp__<server>__<tool> form and must NOT be re-prefixed. Anything else (e.g.
 // Subagent, or future built-ins without a CC equivalent) is exposed as an
 // extension tool via the mcp__ext__ prefix.
 var ccOutbound = map[string]string{
-	"Fetch": "WebFetch",
+	"Fetch":       "WebFetch",
+	types.AskTool: "AskUserQuestion",
 }
 var ccInbound = map[string]string{
-	"WebFetch": "Fetch",
+	"WebFetch":        "Fetch",
+	"AskUserQuestion": types.AskTool,
 }
 
 func mapToolNameToCC(name string) string {

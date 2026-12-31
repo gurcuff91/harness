@@ -1,5 +1,7 @@
 package tools
 
+import "github.com/gurcuff91/harness/types"
+
 // Built-in tool names — use these constants in AgentOptions.AllowedTools
 // to avoid typos and enable IDE autocompletion.
 // Names match Claude Code canonical names where possible.
@@ -19,4 +21,5 @@ const (
 	ToolScheduleDelete = "ScheduleDelete"
 	ToolWebSearch      = "WebSearch"
 	ToolSessionInfo    = "SessionInfo"
+	ToolAsk            = types.AskTool
 )

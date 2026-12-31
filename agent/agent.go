@@ -139,6 +139,14 @@ type AgentOptions struct {
 	// provider check. Mirrors the opt-in style of MCPServers/Memory for "extra" tools.
 	EnableWebSearch bool
 
+	// EnableAsk registers the built-in Ask tool: the model ends its turn with a
+	// question and 2 to 4 suggested answers, and the answer is an ordinary
+	// prompt. For agents with a person who can answer: whoever shows the session
+	// must show the question, from the tool_call event whose tool_name is
+	// types.AskTool (types.ParseQuestion reads its arguments). A sub-agent never
+	// has it.
+	EnableAsk bool
+
 	// Terminal names the terminal this agent's sessions run in (e.g.
 	// "Ghostty", or a workspace terminal with its address), reported by SessionInfo. Empty for an agent that has
 	// no terminal of its own (a server, an SDK embedder, a bot): it is then
@@ -1430,6 +1438,12 @@ func (a *Agent) buildSessionTools(sessionID, cwd string, sessRef **Session, res 
 		reg.Register(tools.WebSearch(a.webSearchLookup(), nil))
 	}
 
+	// Ask — a question with suggested answers that ends the turn (ask.go). Off
+	// unless EnableAsk: it needs someone who can answer.
+	if a.askEnabled() {
+		reg.Register(tools.Ask())
+	}
+
 	// SessionInfo — a simple, purely informational snapshot of this
 	// session's own identity/config/environment/usage. Always registered
 	// (like Bash/Read/Write/Edit/Fetch) — no separate AgentOptions.EnableX
@@ -1566,6 +1580,10 @@ func (a *Agent) buildSystemPrompt(cwd string, res *resources.Resources, sessionD
 	// person's included (origin.go).
 	b.WriteString(originSection)
 	b.WriteString(promiseRuleFor(a.isToolAllowed(tools.ToolBash), a.opts.EnableScheduler))
+
+	if a.askEnabled() {
+		b.WriteString(askSection)
+	}
 
 	if len(res.Skills) > 0 {
 		b.WriteString("\n\n## Available Skills\n\nSkills are specialized guides for specific tasks. When a task matches a skill, load it with the Skill tool before starting — it contains workflows and constraints you must follow.\n\n")

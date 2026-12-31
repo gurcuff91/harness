@@ -103,6 +103,11 @@ func (p *publisher) handle(e types.Event) {
 		p.buf.WriteString(e.Delta)
 	case types.EventStreamTextEnd, types.EventToolCall, types.EventMaxIterationsReached:
 		p.flush(ctx)
+		if e.Type == types.EventToolCall && e.ToolName == types.AskTool {
+			if q, err := types.ParseQuestion([]byte(e.ToolArgs)); err == nil {
+				sendQuestion(ctx, p.c, p.chat, q)
+			}
+		}
 	case types.EventTurnEnd:
 		p.flush(ctx)
 		p.stopTyping()

@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.148.0] - 2026-12-30
+
+### Added — `Ask`: the agent asks you with suggested answers
+- **What it is:** when the model needs a decision or a piece of data to continue, it writes its message and calls `Ask(question, options)`, with 2 to 4 options. The turn ends there, with no further model call. **Choosing an option is optional:** the next prompt is the answer, whatever it says.
+- **At the iteration limit** the model now summarizes and asks how to go on with the same tool. If it does not, the summary stands as before.
+- **Where:** TUI, `serve` and ACP. Not in `-p` nor in sub-agents. SDK: opt-in with `AgentWithAsk()`; RPC: `enable_ask`.
+- **How it looks:**
+  - TUI, ACP (Zed) and Slack: the question and its options, numbered. In ACP it is message text, because a client folds tool calls away.
+  - Telegram: one button per option. Pressing it sends that answer; the message then shows the choice and loses its buttons. Only trusted users can press.
+  - Slack has no buttons: it delivers presses only to a Slack app, and harness connects as the person's account.
+  - Colleagues: the question is part of the reply.
+- **For clients of the API:** there is no new event. It is the `tool_call` named `Ask`, with `{"question","options"}` in `tool_args`, and the same tool call in the history. **A client must show it:** the question is not in the `text` events. `POST /ask` appends it to `text`. In Go, `types.ParseQuestion` reads it. A client that does not want it: `DisallowedTools: ["Ask"]`.
+- **Measured** with the released wording, on claude-haiku-5-5 and MiniMax-M2.7; every answer was read:
+
+| | haiku | MiniMax |
+|---|---|---|
+| Needs a decision: asked, well-formed | 25/25 | 25/25 |
+| Finished task, report or "thanks": did not ask | 15/15 | 15/15 |
+| Iteration limit: summary and question | 8/8 | 24/24 |
+
+- On `claude-oauth` the tool travels as `AskUserQuestion`, Claude Code's own name: under a generic name, haiku wrote the call as text 5 times in 40.
+- In 3 of 10 runs of "delete old backups, 30 or 90 days?", MiniMax first deleted the three files both answers would delete, then asked about the rest. haiku deleted nothing before asking.
+- **Cost:** 1 151 bytes per request (662 of system prompt, 489 of tool definition).
+
+### Fixed — a tool could run after the iteration limit
+- The summary request offered no tools, but a call the model made anyway was executed. With `Ask` offered, MiniMax did it in 6 of 24 runs: it ran one more `Bash` and the turn ended with "model returned an empty summary".
+- **Now** a tool the request did not offer is never run. The model is told so and answers again, at most twice.
+
 ## [0.147.5] - 2026-12-26
 
 ### Added — the model is told it acts only when a prompt arrives

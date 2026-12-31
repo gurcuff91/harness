@@ -139,6 +139,23 @@ A turn ends with `turn_end` in every case, including errors and stops.
 
 The session detail (create, resume, fork, `GET /api/sessions/{id}` and `/info`) lists the sub-agents running right now in `subagents` and the background tasks in `tasks` (`name`, `pid`, `log`, `started_at`; launch order, both omitted when none). A client that connects late starts from it and then applies `subagent_start` and `subagent_stop`.
 
+## Showing a question
+
+A turn can end with a question for the person and suggested answers (the [`Ask` tool](../using/tools.md#questions)). There is no separate event: it is a `tool_call` whose `tool_name` is `Ask`, with the question in `tool_args` (a JSON string):
+
+```json
+{"type": "tool_call", "tool_id": "…", "tool_name": "Ask",
+ "tool_args": "{\"question\":\"Which name?\",\"options\":[\"GetUser\",\"LoadUser\"]}"}
+```
+
+- **Show it, or the person will not see it:** the question is not in the `text` events. Buttons that send the option's text work well.
+- **The answer is an ordinary prompt** (`POST /api/sessions/{id}/prompt`), one of the options or any other text.
+- `options` has 2 to 4 entries. If the matching `tool_result` has `is_error: true`, the question was not asked: ignore it.
+- In the message history it is an assistant part with a `tool_call` named `Ask` and the same arguments in `input`.
+- `POST /api/sessions/{id}/ask` returns the question, its options numbered, at the end of `text`.
+
+To run without it, build the agent without `AgentWithAsk` or put `Ask` in `DisallowedTools`.
+
 ## Binding channels
 
 A session can listen to a Slack or Telegram conversation while it is open. Pass `channels` when creating or resuming it:

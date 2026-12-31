@@ -62,6 +62,10 @@ Two read-only commands are answered in the chat without involving the model:
 
 They cannot change the session. `/start` is ignored, and any other `/command`, or one addressed to another bot (`/x@otherbot`), is treated as a message.
 
+## Questions
+
+When the agent [asks you something](../using/tools.md#questions), the question comes with one button per suggested answer. Pressing one sends that answer as your message; the question then shows your choice and its buttons go away. You can also write any other answer. Only trusted users can press: anyone else gets a notice.
+
 ## Files
 
 - Photos are given to the model as images and also saved as files. Documents of any type up to 20 MB are saved and passed as `<telegram-attach …/>` paths. Programs are skipped by name and by content, and the model is told why.

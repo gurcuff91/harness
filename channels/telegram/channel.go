@@ -254,6 +254,7 @@ func (c *Channel) allowedList(id string) []string {
 func (c *Channel) pollLoop(ctx context.Context, done chan struct{}) {
 	defer close(done)
 	offset := 0
+	answered := map[string]bool{} // questions answered with a button (see handleButton)
 	for ctx.Err() == nil {
 		ups, err := c.bot.GetUpdates(ctx, offset, pollTimeout)
 		if err != nil {
@@ -276,6 +277,9 @@ func (c *Channel) pollLoop(ctx context.Context, done chan struct{}) {
 			offset = u.UpdateID + 1
 			if u.Message != nil {
 				c.handleMessage(ctx, u.Message)
+			}
+			if u.CallbackQuery != nil {
+				c.handleButton(ctx, u.CallbackQuery, answered)
 			}
 		}
 	}
